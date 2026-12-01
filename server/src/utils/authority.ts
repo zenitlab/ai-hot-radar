@@ -5,6 +5,10 @@ import {
   TITLE_SIM_THRESHOLD,
   TITLE_OVERLAP_THRESHOLD,
   MIN_TOKENS_FOR_FUZZY,
+  EVENT_WORDS_THRESHOLD,
+  EVENT_MIN_SHARED,
+  EVENT_TITLE_OVERLAP,
+  NEAR_DUPLICATE_THRESHOLD,
 } from './title-cluster';
 
 /**
@@ -46,9 +50,25 @@ export type ClusterClaim = {
   /** ID of the current main hotspot for this cluster, if it has been persisted. */
   hotspotId?: string;
   authority: number;
-  /** Token set of the cluster main's title, used for fuzzy (方案2) cluster matching. */
+  /** Token set of the cluster main's title (Chinese title when present), used for fuzzy (方案2) matching. */
   tokens?: string[];
+  /** Words of the main's model-written event slug (see eventKeyWords). */
+  eventWords?: string[];
+  /** Source of the main; same-source matches need a near-copy headline. */
+  source?: string;
+  /** The main is a roundup (isRoundupTitle): it neither joins nor absorbs events. */
+  roundup?: boolean;
 };
+
+/**
+ * Sources whose items come from many independent people (as in
+ * event-heat.ts participantOf), plus search results from many sites: the
+ * same-source rule doesn't apply to them.
+ */
+const MULTI_AUTHOR_SOURCES = new Set(['hackernews', 'bilibili', 'twitter', 'bing', 'sogou', 'weibo']);
+
+/** What is known about the item being placed, beyond its title tokens. */
+export type MatchHints = { eventWords?: string[]; source?: string; roundup?: boolean };
 
 /**
  * 方案2: resolve which cluster a new item belongs to.
@@ -58,7 +78,10 @@ export type ClusterClaim = {
  *    tokens; if the best Jaccard similarity clears TITLE_SIM_THRESHOLD, join that
  *    cluster — this merges reworded headlines of the same event that didn't hash
  *    identically.
- * 3. No match → keep the item's own key (it starts a new cluster).
+ * 3. Or: the model-written event slugs mostly agree and the titles overlap
+ *    somewhat (EVENT_* constants in title-cluster.ts). This is what joins an
+ *    English and a Chinese report, or two headlines worded differently.
+ * 4. No match → keep the item's own key (it starts a new cluster).
  *
  * Conservative by design: short titles skip fuzzy matching, and similarity must
  * strictly exceed the threshold, so distinct events are not wrongly merged.
@@ -67,27 +90,75 @@ export function resolveClusterKey(
   tokens: string[],
   exactKey: string,
   claims: Map<string, ClusterClaim>,
+  hints: MatchHints = {},
 ): string {
   if (claims.has(exactKey)) return exactKey;
-  if (tokens.length < MIN_TOKENS_FOR_FUZZY) return exactKey;
+  if (hints.roundup) return exactKey;
+  const eventWords = hints.eventWords ?? [];
 
-  // Match on either measure: Jaccard for similar-length titles, overlap
-  // coefficient for a short headline contained in a longer rewrite. Ranked by
-  // how far each clears its own threshold so the two scales are comparable.
+  // Two measures on the title (Jaccard for similar-length titles, overlap
+  // coefficient for a short headline contained in a longer rewrite) plus the
+  // event-slug route, each ranked by how far it clears its own bar so the
+  // scales are comparable.
   let bestKey = exactKey;
   let bestMargin = 0;
   for (const [key, claim] of claims) {
-    if (!claim.tokens || claim.tokens.length < MIN_TOKENS_FOR_FUZZY) continue;
-    const margin = Math.max(
-      jaccardSimilarity(tokens, claim.tokens) - TITLE_SIM_THRESHOLD,
-      overlapCoefficient(tokens, claim.tokens) - TITLE_OVERLAP_THRESHOLD,
-    );
+    if (claim.roundup) continue;
+    const ct = claim.tokens ?? [];
+    const fuzzyOk = tokens.length >= MIN_TOKENS_FOR_FUZZY && ct.length >= MIN_TOKENS_FOR_FUZZY;
+    if (!fuzzyOk) continue;
+    const jaccard = jaccardSimilarity(tokens, ct);
+
+    // One outlet's own items (a tutorial series, two models on one platform)
+    // share their template wording; only a near-copy is the same event.
+    if (hints.source && claim.source && hints.source === claim.source && !MULTI_AUTHOR_SOURCES.has(hints.source)) {
+      const margin = jaccard - NEAR_DUPLICATE_THRESHOLD + 1e-9;
+      if (margin > bestMargin) {
+        bestMargin = margin;
+        bestKey = key;
+      }
+      continue;
+    }
+
+    const overlap = overlapCoefficient(tokens, ct);
+    let margin = Math.max(jaccard - TITLE_SIM_THRESHOLD, overlap - TITLE_OVERLAP_THRESHOLD);
+
+    const cw = claim.eventWords ?? [];
+    if (eventWords.length > 0 && cw.length > 0 && overlap >= EVENT_TITLE_OVERLAP) {
+      const shared = eventWords.filter((w) => cw.includes(w)).length;
+      if (shared >= EVENT_MIN_SHARED) {
+        margin = Math.max(margin, jaccardSimilarity(eventWords, cw) - EVENT_WORDS_THRESHOLD + 1e-9);
+      }
+    }
+
     if (margin > bestMargin) {
       bestMargin = margin;
       bestKey = key;
     }
   }
   return bestKey;
+}
+
+/**
+ * Resolve a whole scoring batch. Items are matched one after another and each
+ * new event an earlier item starts is visible to the later ones, so two
+ * reports of one event that arrive in the same batch (two feeds publishing the
+ * same press release) join one cluster. Items that won't be stored
+ * (`passes: false`) are resolved but start nothing. `claims` is not modified;
+ * the caller records real mains once they are persisted.
+ */
+export function resolveBatchKeys(
+  items: Array<{ tokens: string[]; eventWords: string[]; baseKey: string; passes: boolean; source?: string; roundup?: boolean }>,
+  claims: Map<string, ClusterClaim>,
+): string[] {
+  const view = new Map(claims);
+  return items.map((it) => {
+    const key = resolveClusterKey(it.tokens, it.baseKey, view, it);
+    if (it.passes && !view.has(key)) {
+      view.set(key, { authority: -Infinity, tokens: it.tokens, eventWords: it.eventWords, source: it.source, roundup: it.roundup });
+    }
+    return key;
+  });
 }
 
 /**

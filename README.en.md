@@ -41,8 +41,21 @@ AI Hot Radar is a hotspot tracker built for AI practitioners. Every 30 minutes b
 - 8+ ingestion sources, with keyword pre-filter to drop non-AI items from general feeds (IT Home, 36Kr, etc.)
 - Two-stage AI scoring: cheap model pre-filter, full scorer for survivors — saves on AI cost
 - Cross-source dedup with authority weighting (OpenAI Blog beats a V2EX repost)
+- Event grouping (`resolveClusterKey` in `server/src/utils/authority.ts`): the scoring call also returns an English event slug `eventKey` (e.g. `anthropic-deny-claude-sabotage`) at no extra model cost, stored in `Hotspot.eventKey`. New items are matched against events from the last 48 hours by identical slug, by mostly matching slugs plus some title overlap, or by similarity of the Chinese titles, so English and Chinese reports of one story merge. Items in the same batch can join an event an earlier item in that batch started. Items from one outlet (community sources excepted) merge only when the headlines are near-copies, and roundups never merge. Thresholds live in `server/src/utils/title-cluster.ts`
+- Regroup stored data: `cd server && npx ts-node src/regroup-recent-clusters.ts` (dry run over 72 hours by default, `--apply` writes); `--event-keys` first labels rows that have no slug (40 headlines per call, about 7 calls for two days of items)
 - "Trending across sources": events covered by 2+ independent sources in the last 48h, ranked by cross-source heat (each source decays with a 24h half-life), tagged new / rising
 - Sorted by actual publish time, automatic 30-day cleanup at 03:30 daily
+
+### 2.1.1 Chinese / English interface
+
+The 中 / EN switch in the header changes the interface language, the way agihunt.info does it: Chinese at the bare paths (`/hot`), English under `/en` (`/en/hot`), linked with `hreflang`.
+
+- `client-next/proxy.ts` rewrites `/en/...` to the same route with an `x-aihot-locale: en` header, so no page is duplicated. The choice is remembered in the `aihot-lang` cookie so unprefixed links stay English; the 中 link carries `?lang=zh` to clear it. Crawlers keep no cookies and always get the URL's own language. The API, static files, `skill.md`, `llms.txt` and the Baidu verification file bypass it
+- Shared strings live in the dictionary in `client-next/lib/i18n.ts`; one-off page copy is written inline as `tr('中文', 'English')`. Server components use `getT()` (`lib/locale-server.ts`), client components `useLocale()` (`providers/LocaleProvider.tsx`); internal links go through `href()` / `lh()`; page metadata uses `metaFor` in `lib/page-meta.ts` for per-language canonical and hreflang
+- English titles and summaries: `server/src/hotspots/translate-en.job.ts` runs at :25 and :55 and writes 20 items per call for recent cluster mains (`TRANSLATE_EN_PER_RUN`, default 20, 0 turns it off; about 4–5 calls a day for new items). Items whose original title is English only get a summary. Output passes English guards in `writing-rules.ts` (`unsupportedTermsEn`, `unsupportedYears`, `groundSummaryEn`): versions, numbers, model variants and years the source doesn't contain are rejected and nothing is shown. Stored in `Hotspot.titleEn` / `Hotspot.summaryEn`
+- English pages use `titleEn` (else the original title) and `summaryEn` (else no summary). Story overviews, reasons and the digest are Chinese only and are labelled or folded away. English topic names are in `client-next/lib/topics-en.ts`
+- Indexing: English item and story pages become indexable once they have an English summary; English digest pages are noindex; picks, trending, topics, about and the rest are indexable in both languages
+- Merged events keep their old address: `ClusterAlias` maps old keys to new ones (written by the regroup script) and `/story/<old key>` redirects permanently
 
 ### 2.2 Curated
 
@@ -133,7 +146,9 @@ Open http://localhost:3000 to use the app.
 ```
 ai-hot-radar/
 ├── client-next/         # Next.js frontend (App Router)
-│   └── src/components/
+│   ├── proxy.ts         # /en routes and the language cookie
+│   ├── lib/i18n.ts      # dictionary and locale helpers
+│   └── components/
 │       ├── curated/
 │       ├── hotspot/
 │       ├── digest/

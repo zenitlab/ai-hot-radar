@@ -139,7 +139,23 @@ const REDDIT_LABELS: Record<string, string> = {
 };
 
 /** Human-readable label for a source string (e.g. `rss_the_decoder` → `The Decoder`). */
-export function getSourceLabel(source: string): string {
+/** English names for sources whose label is Chinese, by full source key. */
+const EN_LABELS: Record<string, string> = {
+  sogou: 'Sogou',
+  weibo: 'Weibo Trending',
+  rss_v2ex: 'V2EX',
+  rss_juejin: 'Juejin',
+  rss_cls: 'CLS (Cailian Press)',
+  rss_xueqiu: 'Xueqiu',
+  rss_36kr: '36Kr',
+  rss_chinanews: 'China News Service',
+  rss_ithome: 'IT Home',
+  rss_openai_safety: 'OpenAI Deployment Safety',
+};
+
+/** Source name for display; `locale` 'en' swaps Chinese outlet names for their English ones. */
+export function getSourceLabel(source: string, locale: 'zh' | 'en' = 'zh'): string {
+  if (locale === 'en' && EN_LABELS[source]) return EN_LABELS[source];
   if (SOURCE_LABELS[source]) return SOURCE_LABELS[source];
   if (source.startsWith('rss_')) {
     const cat = source.slice(4);

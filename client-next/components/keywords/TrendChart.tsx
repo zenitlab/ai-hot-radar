@@ -4,6 +4,7 @@ import * as echarts from 'echarts';
 import type { TrendPoint } from '../../services/api';
 import { cssVar } from '../../lib/cssVar';
 import { useTheme } from '../../providers/ThemeProvider';
+import { useLocale } from '@/providers/LocaleProvider';
 
 interface TrendChartProps {
   data: TrendPoint[];
@@ -14,6 +15,7 @@ export function TrendChart({ data, name }: TrendChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<echarts.ECharts | null>(null);
   const { theme } = useTheme();
+  const en = useLocale().locale === 'en';
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -35,7 +37,7 @@ export function TrendChart({ data, name }: TrendChartProps) {
         textStyle: { color: cssVar('--text-primary'), fontSize: 12 },
         formatter: (params: any) => {
           const p = Array.isArray(params) ? params[0] : params;
-          return `${p.axisValue}<br/><b>${p.value}</b> 次提及`;
+          return en ? `${p.axisValue}<br/><b>${p.value}</b> mentions` : `${p.axisValue}<br/><b>${p.value}</b> 次提及`;
         },
       },
       xAxis: {
@@ -65,7 +67,7 @@ export function TrendChart({ data, name }: TrendChartProps) {
     });
 
     return () => {};
-  }, [data, name, theme]);
+  }, [data, name, theme, en]);
 
   useEffect(() => {
     const handleResize = () => chartRef.current?.resize();

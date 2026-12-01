@@ -4,6 +4,7 @@ import * as echarts from 'echarts';
 import type { RelatedData } from '../../services/api';
 import { cssVar } from '../../lib/cssVar';
 import { useTheme } from '../../providers/ThemeProvider';
+import { useLocale } from '@/providers/LocaleProvider';
 
 interface Props {
   entityName: string;
@@ -18,12 +19,15 @@ const EDGE_LABEL: Record<number, string> = {
   3: '集成产品',
   4: '竞争关系',
 };
+const EDGE_LABEL_EN: Record<number, string> = { 1: 'Company', 2: 'Same family', 3: 'Integrated', 4: 'Competitor' };
 
 export function EntityRelationGraph({ entityName, relatedData, selectedNode, onNodeClick }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<echarts.ECharts | null>(null);
   const onClickRef = useRef(onNodeClick);
   const { theme } = useTheme();
+  const { locale, tr } = useLocale();
+  const en = locale === 'en';
   // Sync the latest callback without causing re-renders (layout effect
   // runs synchronously after DOM mutations, before the browser paints).
   useLayoutEffect(() => {
@@ -60,7 +64,7 @@ export function EntityRelationGraph({ entityName, relatedData, selectedNode, onN
     });
 
     const pushGroup = (list: string[] | undefined, cat: number) => {
-      const edgeLabel = EDGE_LABEL[cat];
+      const edgeLabel = (en ? EDGE_LABEL_EN : EDGE_LABEL)[cat];
       for (const name of list ?? []) {
         if (!name || name === entityName) continue;
         const isSelected = selectedNode === name;
@@ -98,7 +102,7 @@ export function EntityRelationGraph({ entityName, relatedData, selectedNode, onN
         tooltip: {
           formatter: (p: any) =>
             p.dataType === 'node'
-              ? `<b style="color:${cssVar('--text-primary')}">${p.data.name}</b>${p.data.id !== entityName ? `<br/><span style="color:${tm};font-size:11px">点击查看相关资讯</span>` : ''}`
+              ? `<b style="color:${cssVar('--text-primary')}">${p.data.name}</b>${p.data.id !== entityName ? `<br/><span style="color:${tm};font-size:11px">${en ? 'Click for related news' : '点击查看相关资讯'}</span>` : ''}`
               : `<span style="color:${tm}">${p.data.label?.formatter ?? ''}</span>`,
           backgroundColor: cssVar('--dropdown-bg'),
           borderColor: cssVar('--card-border'),
@@ -153,7 +157,7 @@ export function EntityRelationGraph({ entityName, relatedData, selectedNode, onN
     return () => {
       chart.off('click');
     };
-  }, [entityName, relatedData, selectedNode, theme]);
+  }, [entityName, relatedData, selectedNode, theme, en]);
 
   useEffect(() => {
     const resize = () => chartRef.current?.resize();
@@ -164,7 +168,7 @@ export function EntityRelationGraph({ entityName, relatedData, selectedNode, onN
   if (!relatedData) {
     return (
       <div className="flex items-center justify-center h-full text-[var(--text-muted)] text-sm">
-        正在生成关系图谱...
+        {tr('正在生成关系图谱...', 'Building the relationship graph…')}
       </div>
     );
   }
@@ -180,7 +184,7 @@ export function EntityRelationGraph({ entityName, relatedData, selectedNode, onN
   if (!hasNodes) {
     return (
       <div className="flex items-center justify-center h-full text-[var(--text-muted)] text-sm">
-        暂无关联节点
+        {tr('暂无关联节点', 'No related names yet')}
       </div>
     );
   }

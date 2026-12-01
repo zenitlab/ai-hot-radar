@@ -21,6 +21,8 @@ import type {
   DigestPaperItem,
 } from '../../types';
 import { SourceTag } from '@/components/common/SourceTag';
+import { useLocale } from '@/providers/LocaleProvider';
+import type { Locale } from '@/lib/i18n';
 
 // ── Date helpers ──────────────────────────────────────────────────────────────
 
@@ -29,9 +31,12 @@ function getBeijingToday(): string {
   return new Date(now.getTime() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
-/** Format a YYYY-MM-DD string as `M月D日` (no leading zeros). */
-function formatLabel(date: string): string {
+const MONTH_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** Format a YYYY-MM-DD string as `M月D日` (no leading zeros), or `Nov 17`. */
+function formatLabel(date: string, locale: Locale = 'zh'): string {
   const [, m, d] = date.split('-');
+  if (locale === 'en') return `${MONTH_EN[parseInt(m, 10) - 1]} ${parseInt(d, 10)}`;
   return `${parseInt(m, 10)}月${parseInt(d, 10)}日`;
 }
 
@@ -43,10 +48,10 @@ function formatLabel(date: string): string {
  * producing different text for the same node and a hydration mismatch. Digest
  * dates are Beijing-based throughout, so pin both sides to Asia/Shanghai.
  */
-function formatGeneratedAt(iso: string): string {
+function formatGeneratedAt(iso: string, locale: Locale = 'zh'): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString('zh-CN', {
+  return d.toLocaleString(locale === 'en' ? 'en' : 'zh-CN', {
     timeZone: 'Asia/Shanghai',
     year: 'numeric',
     month: '2-digit',
@@ -89,16 +94,26 @@ function lastThreeMonths(): string[] {
   return days;
 }
 
-function monthLabel(yyyyMM: string): string {
+function monthLabel(yyyyMM: string, locale: Locale = 'zh'): string {
   const [year, month] = yyyyMM.split('-');
   const currentYear = new Date().getFullYear().toString();
+  if (locale === 'en') {
+    const m = MONTH_EN[parseInt(month, 10) - 1];
+    return year === currentYear ? m : `${m} ${year}`;
+  }
   const m = parseInt(month, 10) + '月';
   return year === currentYear ? m : `${year}年${m}`;
 }
 
-function dayLabel(date: string): string {
-  return parseInt(date.slice(8), 10) + '日';
+function dayLabel(date: string, locale: Locale = 'zh'): string {
+  return parseInt(date.slice(8), 10) + (locale === 'en' ? '' : '日');
 }
+
+/** Section names in both languages, keyed by the Chinese one used in the markup. */
+const SECTION_EN: Record<string, string> = {
+  今日重点: 'Top stories', 快讯: 'Briefs', 模型情报: 'Models', 国内动态: 'China', 国外动态: 'Global',
+  'AI 产品动态': 'Products', 社区热议: 'Community', 论文与技术趋势: 'Papers & trends',
+};
 
 // ── Change badge colors ───────────────────────────────────────────────────────
 
@@ -118,11 +133,12 @@ function Section({ id, title, count, children }: {
   count?: number;
   children: React.ReactNode;
 }) {
+  const { tr } = useLocale();
   return (
     <section id={id} className="scroll-mt-16">
       <h2 className="mb-3 flex items-baseline gap-2 border-b border-[var(--border-default)] pb-2 text-lg font-bold">
-        {title}
-        {count !== undefined && count > 0 && <span className="text-[13px] font-normal text-[var(--text-muted)]">{count} 条</span>}
+        {tr(title, SECTION_EN[title] ?? title)}
+        {count !== undefined && count > 0 && <span className="text-[13px] font-normal text-[var(--text-muted)]">{tr(`${count} 条`, String(count))}</span>}
       </h2>
       {children}
     </section>
@@ -133,7 +149,8 @@ function Section({ id, title, count, children }: {
 
 /** One of the day's key stories: a numbered row in a ruled list, not a card. */
 function HighlightItem({ item, index }: { item: DigestHighlight; index: number }) {
-  const others = item.event?.otherSources.map(getSourceLabel) ?? [];
+  const { tr, href, locale } = useLocale();
+  const others = item.event?.otherSources.map((s) => getSourceLabel(s, locale)) ?? [];
   return (
     <li className="grid grid-cols-[24px_minmax(0,1fr)] gap-x-3 border-b border-[var(--border-subtle)] py-5 first:pt-2 last:border-b-0">
       <span className="pt-0.5 text-lg font-bold tabular-nums text-[var(--text-muted)]" style={{ fontStretch: '80%' }}>
@@ -149,16 +166,16 @@ function HighlightItem({ item, index }: { item: DigestHighlight; index: number }
         {item.summary && <p className="mt-2 text-[15px] leading-[1.75] text-[var(--text-secondary)]">{item.summary}</p>}
         {item.whyImportant && (
           <p className="mt-2 text-sm leading-[1.75] text-[var(--text-secondary)]">
-            <span className="font-semibold text-[var(--text-primary)]">为什么重要：</span>
+            <span className="font-semibold text-[var(--text-primary)]">{tr('为什么重要：', 'Why it matters: ')}</span>
             {item.whyImportant}
           </p>
         )}
         <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-[var(--text-muted)]">
           <SourceTag source={item.source} />
-          {item.affects?.length > 0 && <span>影响：{item.affects.join('、')}</span>}
+          {item.affects?.length > 0 && <span>{tr('影响：', 'Affects: ')}{item.affects.join(tr('、', ', '))}</span>}
           {item.event && (
-            <Link href={`/story/${item.event.key}`} className="text-[var(--accent-blue)] hover:underline">
-              还有 {others.join('、')} 在报道，看完整时间线
+            <Link href={href(`/story/${item.event.key}`)} className="text-[var(--accent-blue)] hover:underline">
+              {tr(`还有 ${others.join('、')} 在报道，看完整时间线`, `Also covered by ${others.join(', ')}: see the timeline`)}
             </Link>
           )}
         </p>
@@ -170,6 +187,7 @@ function HighlightItem({ item, index }: { item: DigestHighlight; index: number }
 // ── Brief (快讯) ──────────────────────────────────────────────────────────────
 
 function BriefItem({ item }: { item: DigestBrief }) {
+  const { tr, href } = useLocale();
   return (
     <li className="flex items-baseline gap-2 py-2 border-b border-[var(--border-subtle)] last:border-b-0">
       <SourceTag source={item.source} iconClassName="h-3 w-3" className="w-28 shrink-0 text-xs text-[var(--text-muted)]" />
@@ -183,11 +201,11 @@ function BriefItem({ item }: { item: DigestBrief }) {
       </a>
       {item.storyKey && (
         <Link
-          href={`/story/${item.storyKey}`}
+          href={href(`/story/${item.storyKey}`)}
           className="shrink-0 text-[11px] text-[var(--text-muted)] hover:text-[var(--accent-blue)]"
-          aria-label={`查看事件：${item.title}`}
+          aria-label={tr(`查看事件：${item.title}`, `Story: ${item.title}`)}
         >
-          事件
+          {tr('事件', 'Story')}
         </Link>
       )}
     </li>
@@ -211,6 +229,7 @@ function SimpleItem({ item }: { item: DigestSimpleItem }) {
 // ── Model intel table ─────────────────────────────────────────────────────────
 
 function ModelIntelTable({ items }: { items: DigestModelItem[] }) {
+  const { tr } = useLocale();
   return (
     <>
       {/* Desktop: table layout */}
@@ -218,7 +237,7 @@ function ModelIntelTable({ items }: { items: DigestModelItem[] }) {
         <table className="w-full text-sm">
           <thead>
             <tr className="bg-[var(--input-bg)]">
-              {['模型', '变化', '详情', '影响'].map((h) => (
+              {tr(['模型', '变化', '详情', '影响'], ['Model', 'Change', 'Details', 'Impact']).map((h) => (
                 <th key={h}
                   className="text-left px-4 py-2.5 text-xs font-semibold text-[var(--text-muted)]">
                   {h}
@@ -267,7 +286,7 @@ function ModelIntelTable({ items }: { items: DigestModelItem[] }) {
             )}
             {item.impact && (
               <p className="text-[12px] text-[var(--text-muted)] leading-relaxed">
-                <span className="font-medium text-[var(--text-secondary)] mr-1">影响：</span>
+                <span className="font-medium text-[var(--text-secondary)] mr-1">{tr('影响：', 'Impact:')}</span>
                 {item.impact}
               </p>
             )}
@@ -281,6 +300,7 @@ function ModelIntelTable({ items }: { items: DigestModelItem[] }) {
 // ── Paper item ────────────────────────────────────────────────────────────────
 
 function PaperItem({ item }: { item: DigestPaperItem }) {
+  const { tr } = useLocale();
   return (
     <li className="border-b border-[var(--border-subtle)] last:border-b-0">
       <a href={item.url} target="_blank" rel="noopener noreferrer" className="group block py-3">
@@ -288,7 +308,7 @@ function PaperItem({ item }: { item: DigestPaperItem }) {
         {item.summary && <span className="mt-1 block text-[13px] leading-relaxed text-[var(--text-secondary)]">{item.summary}</span>}
         {item.impact && (
           <span className="mt-1 block text-[13px] leading-relaxed text-[var(--text-secondary)]">
-            <span className="font-semibold text-[var(--text-primary)]">行业影响：</span>
+            <span className="font-semibold text-[var(--text-primary)]">{tr('行业影响：', 'Industry impact: ')}</span>
             {item.impact}
           </span>
         )}
@@ -346,6 +366,7 @@ export function DigestView({
   const selectedRef = useRef<HTMLAnchorElement>(null);
   const rightColRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
+  const { tr, locale, href } = useLocale();
 
   // Month open/closed overrides. By default the current month and the month
   // containing the selected date are open; every other month is collapsed.
@@ -393,13 +414,13 @@ export function DigestView({
       const detail = (e as CustomEvent<{ path: string }>).detail;
       if (detail?.path === '/digest') {
         // Date lives in the URL now, so navigate instead of setting state.
-        if (selectedDate !== today) router.push(`/digest/${today}`);
+        if (selectedDate !== today) router.push(href(`/digest/${today}`));
         rightColRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
       }
     };
     window.addEventListener('nav:reset', handler);
     return () => window.removeEventListener('nav:reset', handler);
-  }, [today, selectedDate, router]);
+  }, [today, selectedDate, router, href]);
 
   // Load digest for selected date
   useEffect(() => {
@@ -477,8 +498,8 @@ export function DigestView({
       {/* ── Left: timeline ──────────────────────────────────── */}
       <div className="hidden lg:flex w-[232px] shrink-0 flex-col border-r border-[var(--border-subtle)] overflow-hidden">
         <div className="px-4 pt-4 pb-3 border-b border-[var(--border-subtle)] shrink-0">
-          <h1 className="text-lg font-bold">AI 日报</h1>
-          <p className="mt-0.5 text-xs text-[var(--text-muted)]">每天早上 8 点出一期</p>
+          <h1 className="text-lg font-bold">{tr('AI 日报', 'AI Daily')}</h1>
+          <p className="mt-0.5 text-xs text-[var(--text-muted)]">{tr('每天早上 8 点出一期', 'One issue every morning at 8:00 (UTC+8)')}</p>
         </div>
 
         <div className="flex-1 overflow-y-scroll">
@@ -508,10 +529,10 @@ export function DigestView({
                   {expandable
                     ? (open ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />)
                     : <span className="w-3 h-3" />}
-                  <span className="flex-1 text-left">{monthLabel(month)}</span>
+                  <span className="flex-1 text-left">{monthLabel(month, locale)}</span>
                   {datesWithDigest > 0 && (
                     <span className="text-[11px] font-normal text-[var(--text-muted)]">
-                      {datesWithDigest} 期
+                      {tr(`${datesWithDigest} 期`, `${datesWithDigest} issues`)}
                     </span>
                   )}
                 </button>
@@ -526,7 +547,7 @@ export function DigestView({
                 return (
                   <Link
                     key={date}
-                    href={`/digest/${date}`}
+                    href={href(`/digest/${date}`)}
                     ref={isSelected ? selectedRef : undefined}
                     aria-current={isSelected ? 'page' : undefined}
                     className={cn(
@@ -542,13 +563,13 @@ export function DigestView({
                         'text-sm font-bold tabular-nums shrink-0 w-8',
                         isSelected ? 'text-[var(--accent-blue)] dark:text-blue-400' : isToday ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)]',
                       )}>
-                        {dayLabel(date)}
+                        {dayLabel(date, locale)}
                       </span>
 
                       {/* Today badge */}
                       {isToday && (
                         <span className="shrink-0 text-[9px] px-1 py-0.5 rounded bg-[var(--accent-blue)]/20 text-[var(--accent-blue)] dark:bg-blue-500/20 dark:text-blue-400 font-bold leading-none">
-                          今
+                          {tr('今', 'Today')}
                         </span>
                       )}
 
@@ -568,7 +589,7 @@ export function DigestView({
                       </p>
                     ) : !hasDigest ? (
                       <p className="text-[11px] text-[var(--text-muted)] opacity-40 mt-0.5">
-                        暂无日报
+                        {tr('暂无日报', 'No digest')}
                       </p>
                     ) : null}
                   </Link>
@@ -586,11 +607,12 @@ export function DigestView({
         <div className="sticky top-0 z-10 flex items-center justify-between px-4 py-3 sm:px-8 bg-[var(--bg-base)] border-b border-[var(--border-subtle)]">
           <div className="flex items-center gap-3">
             <span className="text-sm font-bold text-[var(--text-primary)]">
-              {selectedDate === today ? '今日日报' : `${formatLabel(selectedDate)}日报`}
+              {selectedDate === today ? tr('今日日报', "Today's digest") : tr(`${formatLabel(selectedDate)}日报`, `Digest, ${formatLabel(selectedDate, locale)}`)}
             </span>
             {data?.itemCount !== undefined && (
-              <span className="text-[11px] text-[var(--text-muted)]">基于 {data.itemCount} 条资讯</span>
+              <span className="text-[11px] text-[var(--text-muted)]">{tr(`基于 ${data.itemCount} 条资讯`, `From ${data.itemCount} items`)}</span>
             )}
+            {locale === 'en' && <span className="text-[11px] text-[var(--text-muted)]">Written in Chinese</span>}
           </div>
           {/* Show top-right button only when content exists (regen). Empty state has its own '立即生成日报' button. */}
           {hasContent && isAdmin && (
@@ -601,7 +623,7 @@ export function DigestView({
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-[var(--card-bg)] text-[var(--text-secondary)] border border-[var(--card-border)] hover:text-[var(--text-primary)] hover:border-[var(--card-border-hover)] transition-colors disabled:opacity-50"
             >
               <RefreshCw className={cn('w-3 h-3', generating && 'animate-spin')} />
-              {generating ? '生成中...' : '重新生成'}
+              {generating ? tr('生成中...', 'Generating…') : tr('重新生成', 'Regenerate')}
             </button>
           )}
         </div>
@@ -621,7 +643,7 @@ export function DigestView({
             <div className="space-y-8">
               {/* The day in one line. */}
               {data!.summary && (
-                <p className="text-[17px] font-medium leading-relaxed">{data!.summary}</p>
+                <p lang="zh-CN" className="text-[17px] font-medium leading-relaxed">{data!.summary}</p>
               )}
 
               {/* 今日重点 + 快讯 first: the day's news before the per-category digests. */}
@@ -692,7 +714,7 @@ export function DigestView({
                   {/* Explicit timeZone: this now renders on the server too, and
                       the container's UTC clock would otherwise disagree with the
                       browser's local time and trip a hydration mismatch. */}
-                  日报生成于 {formatGeneratedAt(data.generatedAt)}
+                  {tr('日报生成于', 'Generated')} {formatGeneratedAt(data.generatedAt, locale)}
                 </p>
               )}
             </div>
@@ -705,7 +727,7 @@ export function DigestView({
         <DateNav
           selectedDate={selectedDate}
           today={today}
-          onSelect={(d) => router.push(`/digest/${d}`)}
+          onSelect={(d) => router.push(href(`/digest/${d}`))}
         />
 
         <BackToTopFor getContainer={() => rightColRef.current} />
@@ -737,6 +759,7 @@ function DateNav({
     return dt.toISOString().slice(0, 10);
   };
 
+  const { tr, locale } = useLocale();
   const prev = shift(-1);
   const next = shift(1);
   const canGoNext = next <= today;
@@ -751,7 +774,7 @@ function DateNav({
           className="group flex items-center gap-1.5 text-[var(--text-secondary)] hover:text-[var(--accent-blue)] dark:hover:text-blue-400 transition-colors min-w-0"
         >
           <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-0.5 shrink-0" />
-          <span className="truncate">前一日 {formatLabel(prev)}</span>
+          <span className="truncate">{tr('前一日', 'Previous')} {formatLabel(prev, locale)}</span>
         </button>
 
         <button
@@ -765,7 +788,7 @@ function DateNav({
               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]',
           )}
         >
-          {isToday ? '今日' : '回到今日'}
+          {isToday ? tr('今日', 'Today') : tr('回到今日', 'Back to today')}
         </button>
 
         {canGoNext ? (
@@ -774,12 +797,12 @@ function DateNav({
             onClick={() => onSelect(next)}
             className="group flex items-center gap-1.5 text-[var(--text-secondary)] hover:text-[var(--accent-blue)] dark:hover:text-blue-400 transition-colors min-w-0"
           >
-            <span className="truncate">后一日 {formatLabel(next)}</span>
+            <span className="truncate">{tr('后一日', 'Next')} {formatLabel(next, locale)}</span>
             <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5 shrink-0" />
           </button>
         ) : (
           <span className="flex items-center gap-1.5 text-[var(--text-muted)] opacity-50 cursor-default min-w-0">
-            <span className="truncate">已是最新一天</span>
+            <span className="truncate">{tr('已是最新一天', 'Latest day')}</span>
           </span>
         )}
       </div>
@@ -806,12 +829,13 @@ function digestSections(data: DailyDigest['data']): Array<{ id: string; title: s
  * links: the browser scrolls the digest column to the section.
  */
 function SectionIndex({ data }: { data: DailyDigest['data'] }) {
+  const { tr } = useLocale();
   const sections = digestSections(data);
   if (sections.length < 2) return null;
   return (
-    <nav aria-label="本期目录" className="hidden w-40 shrink-0 xl:block">
+    <nav aria-label={tr('本期目录', 'In this issue')} className="hidden w-40 shrink-0 xl:block">
       <div className="sticky top-16">
-        <p className="mb-2 text-xs text-[var(--text-muted)]">本期目录</p>
+        <p className="mb-2 text-xs text-[var(--text-muted)]">{tr('本期目录', 'In this issue')}</p>
         <ul className="space-y-0.5 border-l border-[var(--border-default)] text-sm">
           {sections.map((s) => (
             <li key={s.id}>
@@ -819,7 +843,7 @@ function SectionIndex({ data }: { data: DailyDigest['data'] }) {
                 href={`#${s.id}`}
                 className="-ml-px flex justify-between gap-2 border-l border-transparent py-1 pl-3 text-[var(--text-secondary)] hover:border-[var(--accent-blue)] hover:text-[var(--text-primary)]"
               >
-                {s.title}
+                {tr(s.title, SECTION_EN[s.title] ?? s.title)}
                 <span className="tabular-nums text-[var(--text-muted)]">{s.count}</span>
               </a>
             </li>
@@ -845,13 +869,14 @@ function DigestEmptyState({ date, today, onGenerate, generating }: {
   date: string; today: string; onGenerate?: () => void; generating: boolean;
 }) {
   const isToday = date === today;
+  const { tr } = useLocale();
   return (
     <div className="flex flex-col items-center py-16 px-6 text-center border-y border-[var(--border-subtle)]">
       <p className="text-[15px] font-medium text-[var(--text-primary)]">
-        {isToday ? '今日日报尚未生成' : `${date} 暂无日报`}
+        {isToday ? tr('今日日报尚未生成', "Today's digest isn't out yet") : tr(`${date} 暂无日报`, `No digest for ${date}`)}
       </p>
       <p className="mt-1.5 text-sm text-[var(--text-muted)] max-w-md">
-        {isToday ? '每天北京时间早上 8 点自动生成，请稍后再来' : '这一天没有生成日报'}
+        {isToday ? tr('每天北京时间早上 8 点自动生成，请稍后再来', 'It is generated every day at 8:00 Beijing time. Check back later.') : tr('这一天没有生成日报', 'No digest was generated that day.')}
       </p>
 
       {onGenerate && date <= today && (
@@ -862,7 +887,7 @@ function DigestEmptyState({ date, today, onGenerate, generating }: {
           className="mt-5 flex items-center gap-2 rounded-lg bg-[var(--accent-blue)] px-5 py-2 text-sm font-medium text-[var(--on-accent)] disabled:opacity-50"
         >
           <RefreshCw className={cn('w-4 h-4', generating && 'animate-spin')} />
-          {generating ? '正在生成' : '生成这一天的日报'}
+          {generating ? tr('正在生成', 'Generating') : tr('生成这一天的日报', 'Generate this digest')}
         </button>
       )}
     </div>

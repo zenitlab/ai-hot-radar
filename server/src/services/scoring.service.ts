@@ -1,7 +1,7 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { AiService } from './ai.service';
 import { ArticleFetchService } from './article-fetch.service';
-import { computeClusterKey } from '../utils/title-cluster';
+import { computeClusterKey, eventKeyToClusterKey, normalizeEventKey } from '../utils/title-cluster';
 import {
   SourceTier,
   CURATED_THRESHOLD,
@@ -66,6 +66,11 @@ export interface FiveDimScore {
   /** One sentence on what a reader can learn or do with this item. */
   recommendReason: string;
   tags: string[];
+  /**
+   * The model's slug for the event the item reports (see the prompt). Same
+   * event, same slug, whatever language or wording; drives event clustering.
+   */
+  eventKey?: string;
   aiFailed?: boolean; // true = scoring call failed, scores are placeholders
 }
 
@@ -189,7 +194,8 @@ ${UNTRUSTED_NOTE}
   "titleZh": "中文标题，按【中文标题规则】写",
   "summary": "中文摘要，按【摘要规则】写（论文请概括核心贡献）",
   "recommendReason": "推荐理由（50字以内）：说明读者能从这条内容了解什么或据此做什么，要具体，基于原文事实，不要空泛夸赞",
-  "tags": ["标签1","标签2"]
+  "tags": ["标签1","标签2"],
+  "eventKey": "事件的英文 slug，按【事件标识规则】写"
 }
 
 评分维度：
@@ -224,6 +230,14 @@ importance标准：
 - low: 日常教程/一般讨论/边缘信息
 
 tags: 1-3个简短中文标签（论文请标注研究方向如：Agent/RAG/多模态/推理）
+
+【事件标识规则】eventKey 用来把不同媒体对同一件事的报道归为一组：
+- 全小写英文单词，用连字符连接，3-6 个词，只写核心主体 + 核心动作 + 核心对象（公司名、产品名、关键动词）
+- 不管标题怎么改写、原文是中文还是英文，同一件事都必须写出【完全相同】的 slug；动词用最常见的原形（release / launch / acquire / sue / deny / raise）
+- 不写国家、日期、数量、媒体名和评价词
+- 例："Anthropic denies Claude was trained to sabotage work" 与「Anthropic 否认 Claude 蓄意破坏代码」都写 "anthropic-deny-claude-sabotage"
+- 例："Embo raises $110M seed round" 与「机器人初创公司 Embo 获 1.1 亿美元种子轮融资」都写 "embo-raise-seed-round"
+- 教程、观点、工具介绍这类不是新闻事件的内容，写作者或项目名 + 主题即可
 
 ${SELF_CONTAINED_TITLE_RULES}
 
@@ -277,6 +291,7 @@ titleZh、summary、recommendReason 三项都必须遵守防幻觉规则。`,
         titleZh,
         recommendReason,
         tags: Array.isArray(json.tags) ? json.tags.slice(0, 3).map(String) : [],
+        eventKey: normalizeEventKey(json.eventKey),
       };
     } catch {
       return {
@@ -345,7 +360,7 @@ titleZh、summary、recommendReason 三项都必须遵守防幻觉规则。`,
         ...dims,
         qualityScore,
         isCurated: qualityScore >= CURATED_THRESHOLD[tier],
-        clusterKey,
+        clusterKey: eventKeyToClusterKey(dims.eventKey, title),
         category: preFilter.category,
         region: preFilter.region,
       };
@@ -374,7 +389,7 @@ titleZh、summary、recommendReason 三项都必须遵守防幻觉规则。`,
       ...dims,
       qualityScore,
       isCurated: qualityScore >= CURATED_THRESHOLD[tier],
-      clusterKey,
+      clusterKey: eventKeyToClusterKey(dims.eventKey, title),
       category: preFilter.category,
       region: preFilter.region,
     };

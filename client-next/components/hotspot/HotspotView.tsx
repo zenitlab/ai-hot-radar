@@ -34,6 +34,7 @@ import { EmptyState } from "../common/EmptyState";
 import { cn } from "../../lib/utils";
 import type { Hotspot, HotspotTab } from "../../types";
 import type { Keyword, TrendingEvent } from "../../services/api";
+import { useLocale } from "@/providers/LocaleProvider";
 
 /**
  * `initialHotspots` / `initialTotal` / `initialTotalPages` are prefetched on
@@ -54,6 +55,7 @@ export function HotspotView({
   initialTrending?: TrendingEvent[];
 } = {}) {
   const isAdmin = useIsAdmin();
+  const { locale, tr } = useLocale();
   const [hotspots, setHotspots] = useState<Hotspot[]>(initialHotspots);
   const [keywords, setKeywords] = useState<Keyword[]>([]);
   const [stats, setStats] = useState<{ total: number } | null>(
@@ -186,22 +188,22 @@ export function HotspotView({
       // Avoid leaking internal counters like "0/N" into the UI.
       switch (p.phase) {
         case "sources_start":
-          setScanProgress("正在收集最新资讯…");
+          setScanProgress(tr("正在收集最新资讯…", "Collecting the latest news…"));
           break;
         case "sources_done":
-          setScanProgress("正在分析内容质量…");
+          setScanProgress(tr("正在分析内容质量…", "Scoring content…"));
           break;
         case "keywords_skipped":
-          setScanProgress("整理结果…");
+          setScanProgress(tr("整理结果…", "Wrapping up…"));
           break;
         case "keywords_start":
-          setScanProgress("为你筛选相关热点…");
+          setScanProgress(tr("为你筛选相关热点…", "Matching your keywords…"));
           break;
         case "keyword_done":
-          setScanProgress("为你筛选相关热点…");
+          setScanProgress(tr("为你筛选相关热点…", "Matching your keywords…"));
           break;
         case "keywords_done":
-          setScanProgress("即将完成…");
+          setScanProgress(tr("即将完成…", "Almost done…"));
           break;
       }
     });
@@ -211,7 +213,7 @@ export function HotspotView({
       unsubScan();
       unsubProgress();
     };
-  }, [loadData]);
+  }, [loadData, tr]);
 
   // Initial scan status (in case a scan is already running when we mount)
   useEffect(() => {
@@ -269,14 +271,16 @@ export function HotspotView({
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-bold">全部动态</h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">所有信源抓到的 AI 资讯，不做精选筛选，带重要度和热度标记</p>
+          <h1 className="text-2xl font-bold">{tr("全部动态", "All news")}</h1>
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">
+            {tr("所有信源抓到的 AI 资讯，不做精选筛选，带重要度和热度标记", "Every AI story the sources picked up, unfiltered, marked with importance and heat")}
+          </p>
         </div>
         <div className="flex items-center gap-3">
           {lastCheckTime && !isChecking && (
             <span className="text-xs text-[var(--text-muted)]">
-              上次{" "}
-              {lastCheckTime.toLocaleTimeString("zh-CN", {
+              {tr("上次", "Last")}{" "}
+              {lastCheckTime.toLocaleTimeString(locale === "en" ? "en" : "zh-CN", {
                 hour: "2-digit",
                 minute: "2-digit",
               })}
@@ -297,7 +301,7 @@ export function HotspotView({
             <RefreshCw
               className={cn("w-4 h-4", isChecking && "animate-spin")}
             />
-            {isChecking ? scanProgress || "正在扫描…" : "立即扫描"}
+            {isChecking ? scanProgress || tr("正在扫描…", "Scanning…") : tr("立即扫描", "Scan now")}
           </button>
           )}
         </div>
@@ -306,7 +310,7 @@ export function HotspotView({
       {/* Stats */}
       {stats && (
         <p className="text-xs text-[var(--text-muted)] mb-4">
-          共 {stats.total} 条资讯
+          {tr(`共 ${stats.total} 条资讯`, `${stats.total} items`)}
         </p>
       )}
 
@@ -326,7 +330,7 @@ export function HotspotView({
         <div className="flex items-center gap-1.5 shrink-0">
           <div className="relative flex-1 lg:flex-initial">
             <label htmlFor="hotspot-search" className="sr-only">
-              搜索热点
+              {tr("搜索热点", "Search news")}
             </label>
             <input
               id="hotspot-search"
@@ -334,13 +338,13 @@ export function HotspotView({
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-              placeholder="搜索标题/摘要…"
+              placeholder={tr("搜索标题/摘要…", "Search titles…")}
               className="w-full lg:w-44 pl-3 pr-7 py-1.5 rounded-xl text-sm bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:border-[var(--border-active)] transition-colors"
             />
             {searchInput && (
               <button
                 type="button"
-                aria-label="清除搜索"
+                aria-label={tr("清除搜索", "Clear search")}
                 onClick={handleClearSearch}
                 className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
               >
@@ -354,7 +358,7 @@ export function HotspotView({
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm bg-[var(--card-bg)] border border-[var(--input-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--card-border-hover)] transition-colors shrink-0"
           >
             <Search className="w-3.5 h-3.5" />
-            搜索
+            {tr("搜索", "Search")}
           </button>
         </div>
       </div>
@@ -363,7 +367,7 @@ export function HotspotView({
       {appliedSearch && (
         <div className="flex items-center gap-2 mb-3 text-xs text-[var(--text-secondary)]">
           <span>
-            搜索：
+            {tr("搜索：", "Search: ")}
             <span className="text-[var(--accent-blue)] font-medium">
               “{appliedSearch}”
             </span>
@@ -373,7 +377,7 @@ export function HotspotView({
             onClick={handleClearSearch}
             className="text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors underline"
           >
-            清空
+            {tr("清空", "Clear")}
           </button>
         </div>
       )}
@@ -395,11 +399,11 @@ export function HotspotView({
       ) : hotspots.length === 0 ? (
         <EmptyState
           variant="radar"
-          title="尚未发现热点"
+          title={tr("尚未发现热点", "Nothing here yet")}
           description={
             appliedSearch
-              ? `没有匹配 "${appliedSearch}" 的内容，换个关键词试试`
-              : "系统正在抓取最新资讯，几分钟后回来看看；或者添加监控关键词开始追踪。"
+              ? tr(`没有匹配 "${appliedSearch}" 的内容，换个关键词试试`, `Nothing matches "${appliedSearch}". Try another word.`)
+              : tr("系统正在抓取最新资讯，几分钟后回来看看；或者添加监控关键词开始追踪。", "Sources are being collected right now. Check back in a few minutes.")
           }
         />
       ) : (
@@ -423,7 +427,7 @@ export function HotspotView({
         <div className="flex items-center justify-center gap-3 mt-6">
           <button
             type="button"
-            aria-label="上一页"
+            aria-label={tr("上一页", "Previous page")}
             onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
             disabled={currentPage <= 1}
             className="p-2 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--card-border-hover)] transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
@@ -446,7 +450,7 @@ export function HotspotView({
                 <button
                   key={page}
                   type="button"
-                  aria-label={`第 ${page} 页`}
+                  aria-label={tr(`第 ${page} 页`, `Page ${page}`)}
                   aria-current={currentPage === page ? "page" : undefined}
                   onClick={() => setCurrentPage(page)}
                   className={cn(
@@ -463,7 +467,7 @@ export function HotspotView({
           </div>
           <button
             type="button"
-            aria-label="下一页"
+            aria-label={tr("下一页", "Next page")}
             onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
             disabled={currentPage >= totalPages}
             className="p-2 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--card-border-hover)] transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
@@ -471,7 +475,7 @@ export function HotspotView({
             <ChevronRight className="w-4 h-4" />
           </button>
           <span className="text-xs text-[var(--text-muted)] ml-2">
-            共 {stats?.total || 0} 条
+            {tr(`共 ${stats?.total || 0} 条`, `${stats?.total || 0} total`)}
           </span>
         </div>
       )}

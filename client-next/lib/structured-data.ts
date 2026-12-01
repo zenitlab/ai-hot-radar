@@ -125,6 +125,8 @@ export function generateHotspotListSchema(
     name: 'AI 热点资讯',
     description: 'AI 评分筛选后的高质量 AI 行业资讯',
   },
+  /** '/en' on English pages, so list entries point at the English item pages. */
+  pathPrefix = '',
 ) {
   return {
     '@context': 'https://schema.org',
@@ -138,7 +140,7 @@ export function generateHotspotListSchema(
       item: {
         '@type': 'Article',
         headline: item.title,
-        url: `${SITE_URL}/items/${item.id}`,
+        url: `${SITE_URL}${pathPrefix}/items/${item.id}`,
         datePublished: item.publishedAt,
         ...(item.description ? { description: item.description } : {}),
       },

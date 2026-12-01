@@ -9,12 +9,13 @@ import {
   ShieldAlert, ChevronDown, ChevronUp, ThermometerSun, FileText,
   ExternalLink,
 } from 'lucide-react';
-import { cn } from '../../lib/utils';
+import { cn, localSummary } from '../../lib/utils';
 import { getSourceIcon, getSourceLabel } from '../../lib/sourceMeta';
 import { relativeTime, formatDateTime } from '../../utils/relativeTime';
 import { HotspotMedia } from './HotspotMedia';
 import type { Hotspot } from '../../types';
 import { ItemTitle } from '@/components/common/ItemTitle';
+import { useLocale } from '@/providers/LocaleProvider';
 
 /** Compute aggregate heat score (normalised 0-100) */
 function calcHeatScore(h: Hotspot): number {
@@ -29,20 +30,20 @@ function calcHeatScore(h: Hotspot): number {
   return Math.min(100, Math.round(Math.log10(raw + 1) * 25));
 }
 
-function getHeatLevel(score: number): { label: string; color: string } {
-  if (score >= 80) return { label: '爆', color: 'text-[var(--heat-5)]' };
-  if (score >= 60) return { label: '热', color: 'text-[var(--heat-4)]' };
-  if (score >= 40) return { label: '温', color: 'text-[var(--heat-3)]' };
-  if (score >= 20) return { label: '凉', color: 'text-[var(--heat-1)]' };
-  return { label: '冷', color: 'text-[var(--text-muted)]' };
+function getHeatLevel(score: number): { label: string; en: string; color: string } {
+  if (score >= 80) return { label: '爆', en: 'Viral', color: 'text-[var(--heat-5)]' };
+  if (score >= 60) return { label: '热', en: 'Hot', color: 'text-[var(--heat-4)]' };
+  if (score >= 40) return { label: '温', en: 'Warm', color: 'text-[var(--heat-3)]' };
+  if (score >= 20) return { label: '凉', en: 'Cool', color: 'text-[var(--heat-1)]' };
+  return { label: '冷', en: 'Cold', color: 'text-[var(--text-muted)]' };
 }
 
 /** Importance in the reader's words, coloured on the heat scale. */
-const IMPORTANCE: Record<string, { label: string; color: string }> = {
-  urgent: { label: '紧急', color: 'var(--heat-5)' },
-  high: { label: '重要', color: 'var(--heat-4)' },
-  medium: { label: '一般', color: 'var(--heat-3)' },
-  low: { label: '较低', color: 'var(--heat-2)' },
+const IMPORTANCE: Record<string, { label: string; en: string; color: string }> = {
+  urgent: { label: '紧急', en: 'Urgent', color: 'var(--heat-5)' },
+  high: { label: '重要', en: 'Important', color: 'var(--heat-4)' },
+  medium: { label: '一般', en: 'Notable', color: 'var(--heat-3)' },
+  low: { label: '较低', en: 'Minor', color: 'var(--heat-2)' },
 };
 
 function getImportanceIcon(importance: string) {
@@ -75,6 +76,7 @@ export function HotspotCard({
   onToggleContent,
   disableEntrance = false,
 }: HotspotCardProps) {
+  const { locale, tr, href } = useLocale();
   // Local state fallback when parent doesn't manage expansion
   const [localReasonOpen, setLocalReasonOpen] = useState(false);
   const [localContentOpen, setLocalContentOpen] = useState(false);
@@ -121,12 +123,12 @@ export function HotspotCard({
                 style={{ color: IMPORTANCE[hotspot.importance].color, borderColor: IMPORTANCE[hotspot.importance].color }}
               >
                 {getImportanceIcon(hotspot.importance)}
-                {IMPORTANCE[hotspot.importance].label}
+                {tr(IMPORTANCE[hotspot.importance].label, IMPORTANCE[hotspot.importance].en)}
               </span>
             )}
             <span className="flex items-center gap-1 text-xs text-[var(--text-muted)]">
               {getSourceIcon(hotspot.source)}
-              {getSourceLabel(hotspot.source)}
+              {getSourceLabel(hotspot.source, locale)}
             </span>
             {hotspot.keyword && (
               <span className="rounded bg-[var(--tab-active-bg)] px-1.5 py-0.5 text-xs text-[var(--tab-active-text)]">
@@ -134,23 +136,23 @@ export function HotspotCard({
               </span>
             )}
             {!hotspot.isReal && (
-              <span className="flex items-center gap-1 rounded border border-current px-1.5 py-0.5 text-xs text-[var(--accent-red)]" title="AI 评分认为可疑">
+              <span className="flex items-center gap-1 rounded border border-current px-1.5 py-0.5 text-xs text-[var(--accent-red)]" title={tr('AI 评分认为可疑', 'Flagged as doubtful by the AI score')}>
                 <ShieldAlert className="w-3 h-3" />
-                可疑
+                {tr('可疑', 'Doubtful')}
               </span>
             )}
             {/* Social heat only means something for posts with engagement counts; RSS items have none. */}
             {heatScore > 0 && (
-              <span className={cn('flex items-center gap-1 text-xs font-medium tabular-nums', heat.color)} title="按点赞、转发、评论和浏览量估算的社交热度">
+              <span className={cn('flex items-center gap-1 text-xs font-medium tabular-nums', heat.color)} title={tr('按点赞、转发、评论和浏览量估算的社交热度', 'Social heat from likes, reposts, comments and views')}>
                 <ThermometerSun className="w-3 h-3" />
-                {heat.label} {heatScore}
+                {tr(heat.label, heat.en)} {heatScore}
               </span>
             )}
           </div>
 
           {/* Title */}
           <Link
-            href={`/items/${hotspot.id}`}
+            href={href(`/items/${hotspot.id}`)}
             className="block font-semibold text-[15px] text-[var(--text-primary)] mb-2 line-clamp-2 hover:text-[var(--accent-blue)] transition-colors cursor-pointer leading-snug"
           >
             <ItemTitle item={hotspot} />
@@ -158,11 +160,11 @@ export function HotspotCard({
 
           {/* AI Summary — quote-style block with leading bar makes it
               clearly distinct from the title and original content */}
-          {hotspot.summary && (
-            <p className="mb-3 text-sm leading-relaxed text-[var(--text-secondary)] line-clamp-4">{hotspot.summary}</p>
+          {localSummary(hotspot, locale) && (
+            <p className="mb-3 text-sm leading-relaxed text-[var(--text-secondary)] line-clamp-4">{localSummary(hotspot, locale)}</p>
           )}
 
-          {hotspot.recommendReason && (
+          {hotspot.recommendReason && locale === 'zh' && (
             <p className="mb-3 text-[13px] leading-relaxed text-[var(--text-secondary)]">
               <span className="font-semibold text-[var(--text-primary)]">推荐理由：</span>
               {hotspot.recommendReason}
@@ -187,10 +189,10 @@ export function HotspotCard({
                 {hotspot.authorUsername && <span className="text-[var(--text-muted)] ml-1">@{hotspot.authorUsername}</span>}
               </span>
               {hotspot.authorVerified && (
-                <span className="text-xs text-[var(--accent-blue)]">已认证</span>
+                <span className="text-xs text-[var(--accent-blue)]">{tr('已认证', 'Verified')}</span>
               )}
               {hotspot.authorFollowers != null && hotspot.authorFollowers > 0 && (
-                <span className="text-[10px] text-[var(--text-muted)]">{hotspot.authorFollowers.toLocaleString()} 粉丝</span>
+                <span className="text-[10px] text-[var(--text-muted)]">{hotspot.authorFollowers.toLocaleString()} {tr('粉丝', 'followers')}</span>
               )}
             </div>
           )}
@@ -199,46 +201,46 @@ export function HotspotCard({
           <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--text-muted)] mb-2">
             <span className="flex items-center gap-1">
               <Target className="w-3.5 h-3.5" />
-              相关性 {hotspot.relevance}%
+              {tr('相关性', 'Relevance')} {hotspot.relevance}%
             </span>
             {hotspot.likeCount != null && hotspot.likeCount > 0 && (
-              <span className="flex items-center gap-1" title="点赞">
+              <span className="flex items-center gap-1" title={tr('点赞', 'Likes')}>
                 <Zap className="w-3.5 h-3.5" />
                 {hotspot.likeCount.toLocaleString()}
               </span>
             )}
             {hotspot.retweetCount != null && hotspot.retweetCount > 0 && (
-              <span className="flex items-center gap-1" title="转发">
+              <span className="flex items-center gap-1" title={tr('转发', 'Reposts')}>
                 <Repeat2 className="w-3.5 h-3.5" />
                 {hotspot.retweetCount.toLocaleString()}
               </span>
             )}
             {hotspot.replyCount != null && hotspot.replyCount > 0 && (
-              <span className="flex items-center gap-1" title="回复">
+              <span className="flex items-center gap-1" title={tr('回复', 'Replies')}>
                 <MessageCircle className="w-3.5 h-3.5" />
                 {hotspot.replyCount.toLocaleString()}
               </span>
             )}
             {hotspot.commentCount != null && hotspot.commentCount > 0 && (
-              <span className="flex items-center gap-1" title="评论">
+              <span className="flex items-center gap-1" title={tr('评论', 'Comments')}>
                 <MessageCircle className="w-3.5 h-3.5" />
                 {hotspot.commentCount.toLocaleString()}
               </span>
             )}
             {hotspot.quoteCount != null && hotspot.quoteCount > 0 && (
-              <span className="flex items-center gap-1" title="引用">
+              <span className="flex items-center gap-1" title={tr('引用', 'Quotes')}>
                 <Quote className="w-3.5 h-3.5" />
                 {hotspot.quoteCount.toLocaleString()}
               </span>
             )}
             {hotspot.viewCount != null && hotspot.viewCount > 0 && (
-              <span className="flex items-center gap-1" title="浏览量">
+              <span className="flex items-center gap-1" title={tr('浏览量', 'Views')}>
                 <Eye className="w-3.5 h-3.5" />
                 {hotspot.viewCount.toLocaleString()}
               </span>
             )}
             {hotspot.danmakuCount != null && hotspot.danmakuCount > 0 && (
-              <span className="flex items-center gap-1" title="弹幕">
+              <span className="flex items-center gap-1" title={tr('弹幕', 'Danmaku')}>
                 💬 {hotspot.danmakuCount.toLocaleString()}
               </span>
             )}
@@ -252,19 +254,19 @@ export function HotspotCard({
               <time
                 dateTime={hotspot.publishedAt}
                 className="flex items-center gap-1"
-                title={`发布于 ${formatDateTime(hotspot.publishedAt)}`}
+                title={tr(`发布于 ${formatDateTime(hotspot.publishedAt)}`, `Published ${formatDateTime(hotspot.publishedAt, locale)}`)}
               >
                 <Clock className="w-3 h-3" />
-                发布 {relativeTime(hotspot.publishedAt)}
+                {tr('发布', 'Published')} {relativeTime(hotspot.publishedAt, locale)}
               </time>
             )}
             <time
               dateTime={hotspot.createdAt}
               className="flex items-center gap-1"
-              title={`抓取于 ${formatDateTime(hotspot.createdAt)}`}
+              title={tr(`抓取于 ${formatDateTime(hotspot.createdAt)}`, `Collected ${formatDateTime(hotspot.createdAt, locale)}`)}
             >
               <Activity className="w-3 h-3" />
-              抓取 {relativeTime(hotspot.createdAt)}
+              {tr('抓取', 'Collected')} {relativeTime(hotspot.createdAt, locale)}
             </time>
             <a
               href={hotspot.url}
@@ -273,7 +275,7 @@ export function HotspotCard({
               className="flex items-center gap-1 hover:text-[var(--accent-blue)]"
             >
               <ExternalLink className="w-3 h-3" aria-hidden="true" />
-              原文
+              {tr('原文', 'Source')}
             </a>
           </div>
 
@@ -287,7 +289,7 @@ export function HotspotCard({
                 className="flex items-center gap-1 text-[11px] text-[var(--accent-blue)]/70 hover:text-[var(--accent-blue)] transition-colors"
               >
                 {reasonOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                关键词关联分析
+                {tr('关键词关联分析', 'Why it matches the keyword')}
               </button>
               <AnimatePresence>
                 {reasonOpen && (
@@ -318,7 +320,7 @@ export function HotspotCard({
               >
                 {contentOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                 <FileText className="w-3 h-3" />
-                原始内容
+                {tr('原始内容', 'Original text')}
               </button>
               <AnimatePresence>
                 {contentOpen && (

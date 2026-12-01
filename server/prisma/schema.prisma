@@ -54,6 +54,8 @@ model Hotspot {
   keywordMentioned Boolean?  // 内容中是否直接提及了关键词
   importance      String    @default("low")
   summary         String?
+  titleEn         String?   // 英文标题：只给原标题不是英文的条目写（translate-en.job.ts），英文站用；空时显示原标题
+  summaryEn       String?   // 英文摘要（translate-en.job.ts），英文站用；空时英文站不显示摘要
   titleZh         String?   // 中文标题：点出主体；模型未给出或未通过原文核对时为空，前端回退到 title
   recommendReason String?   // 推荐理由：读者能据此了解或做什么（与评分同一次调用产出）
   viewCount       Int?
@@ -79,6 +81,7 @@ model Hotspot {
   isCurated      Boolean   @default(false)
   tags           String?   // JSON array string e.g. ["tag1","tag2"]
   clusterKey     String?   // event clustering key (title hash)
+  eventKey       String?   // model-written event slug (scoring); fuzzy-matched across reports of one event
   isClusterMain  Boolean   @default(true)
   biliCategory   String?   // Bilibili category name
   biliTags       String?   // Bilibili tags (comma-separated)
@@ -99,6 +102,16 @@ model StoryDigest {
   reportCount Int
   updatedAt   DateTime @updatedAt
   createdAt   DateTime @default(now())
+}
+
+/// 事件合并后的旧地址：/story/<fromKey> 永久跳转到 /story/<toKey>。
+/// regroup-recent-clusters.ts 合并事件时写入，已收录的旧事件页因此不会 404。
+model ClusterAlias {
+  fromKey   String   @id
+  toKey     String
+  createdAt DateTime @default(now())
+
+  @@index([toKey])
 }
 
 model Notification {

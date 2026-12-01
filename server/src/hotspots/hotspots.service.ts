@@ -7,6 +7,7 @@ import { AiService } from '../services/ai.service';
 import { sortHotspots } from '../utils/sortHotspots';
 import { findNearDuplicates } from '../utils/title-cluster';
 import { readStoryPoints } from '../utils/story-digest';
+import { followAlias } from '../utils/cluster-alias';
 
 /**
  * Parse the JSON-stringified `media` column back into an object array so the
@@ -260,9 +261,21 @@ export class HotspotsService {
    * Event page data: every report in one cluster, oldest first, plus the main
    * item and source counts. `clusterKey` is opaque (a short hash), safe in URLs.
    * Returns null when the cluster doesn't exist.
+   *
+   * A key that was merged into another event (ClusterAlias, written by
+   * regroup-recent-clusters.ts) returns the surviving event; its `clusterKey`
+   * differs from the one asked for, which the story page turns into a 308.
    */
   async getStory(clusterKey: string) {
     if (!/^[a-f0-9]{8,32}$/i.test(clusterKey) && !/^[\w-]{3,64}$/.test(clusterKey)) return null;
+    const story = await this.storyByKey(clusterKey);
+    if (story) return story;
+    const target = await followAlias(clusterKey, async (from) =>
+      (await this.prisma.clusterAlias.findUnique({ where: { fromKey: from } }))?.toKey ?? null);
+    return target ? this.storyByKey(target) : null;
+  }
+
+  private async storyByKey(clusterKey: string) {
     const items = await this.prisma.hotspot.findMany({
       where: { clusterKey },
       orderBy: [{ publishedAt: 'asc' }, { createdAt: 'asc' }],
@@ -374,7 +387,7 @@ export class HotspotsService {
     const siblings = item.clusterKey
       ? await this.prisma.hotspot.findMany({
           where: { clusterKey: item.clusterKey, id: { not: item.id } },
-          select: { id: true, title: true, titleZh: true, url: true, source: true, publishedAt: true, createdAt: true },
+          select: { id: true, title: true, titleZh: true, titleEn: true, url: true, source: true, publishedAt: true, createdAt: true },
           orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }],
           take: 10,
         })
@@ -395,7 +408,7 @@ export class HotspotsService {
             ...(item.clusterKey ? { NOT: { clusterKey: item.clusterKey } } : {}),
             createdAt: { gte: new Date(day.getTime() - 7 * 24 * 3600_000) },
           },
-          select: { id: true, title: true, titleZh: true, source: true, qualityScore: true },
+          select: { id: true, title: true, titleZh: true, titleEn: true, source: true, qualityScore: true },
           orderBy: { qualityScore: 'desc' },
           take: 5,
         })

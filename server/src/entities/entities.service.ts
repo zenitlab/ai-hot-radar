@@ -223,7 +223,7 @@ export class EntitiesService {
       },
       orderBy: { createdAt: 'desc' },
       take: limit,
-      select: { id: true, title: true, titleZh: true, url: true, source: true, createdAt: true, publishedAt: true, summary: true, importance: true, qualityScore: true },
+      select: { id: true, title: true, titleZh: true, titleEn: true, url: true, source: true, createdAt: true, publishedAt: true, summary: true, summaryEn: true, importance: true, qualityScore: true },
     });
   }
 

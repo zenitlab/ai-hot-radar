@@ -1,5 +1,14 @@
 # 历史重复卡合并脚本
 
+> 另见 `src/regroup-recent-clusters.ts`：把最近几天被拆散的同一事件重新归并（v0.23 之前英文和中文报道、不同说法的报道合不到一起，热点榜几乎为空）。用法：
+>
+> ```bash
+> cd server
+> npx ts-node src/regroup-recent-clusters.ts                       # 预览最近 72 小时
+> npx ts-node src/regroup-recent-clusters.ts --event-keys          # 先给旧数据补事件标识（每 40 条 1 次模型调用），再预览
+> npx ts-node src/regroup-recent-clusters.ts --event-keys --apply  # 写库
+> ```
+
 修复历史数据中**同一 cluster 有多张 `isClusterMain=true` 卡**的问题(v0.7.21 之前因并发入库各自成 main)。
 
 ## 原理

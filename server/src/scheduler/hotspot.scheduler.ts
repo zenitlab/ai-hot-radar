@@ -13,8 +13,8 @@ import { RedditService } from '../services/reddit.service';
 import { KEYWORD_GROUPS, X_ACCOUNTS, REDDIT_SUBREDDITS } from '../rss-feeds/feeds.config';
 import type { SourceTier, XAccountConfig } from '../rss-feeds/feeds.config';
 import type { SearchResult } from '../types';
-import { getAuthorityScore, resolveClusterKey, planClusterMains, type ClusterClaim } from '../utils/authority';
-import { tokenizeTitle, eventKeyToClusterKey } from '../utils/title-cluster';
+import { getAuthorityScore, resolveBatchKeys, planClusterMains, type ClusterClaim } from '../utils/authority';
+import { eventKeyToClusterKey, eventKeyWords, isRoundupTitle, matchTokens, CLUSTER_LOOKBACK_HOURS } from '../utils/title-cluster';
 import { needsKeywordPrefilter, titleLooksAiRelated, looksLikeNonNewsPage } from '../utils/keyword-prefilter';
 import { ScoredCache } from '../utils/scored-cache';
 import type { ScoringResult } from '../services/scoring.service';
@@ -34,7 +34,12 @@ type AnalyzedKeywordItem = {
   authority: number;
   clusterTokens: string[];
   baseClusterKey: string;
+  /** Event slug from the keyword analysis, else from scoring. */
+  eventKey?: string;
 };
+
+/** Same bar the persist step uses: only these items are stored, so only they can start an event. */
+const passesStore = (sc: { isCurated: boolean; qualityScore: number }) => sc.isCurated || sc.qualityScore >= 60;
 
 function filterByFreshness(results: SearchResult[]): SearchResult[] {
   const now = Date.now();
@@ -232,6 +237,36 @@ export class HotspotScheduler implements OnApplicationBootstrap {
   }
 
   /** Cache items that scoring dropped (same gate as the persist step). AI failures are not cached. */
+  /**
+   * Cluster mains of the last CLUSTER_LOOKBACK_HOURS (48h, the heat window), by
+   * source time when known. Was 24h by createdAt, so a report arriving a day
+   * after the first one started a second event and neither reached the 热点榜.
+   * Tokens come from the Chinese title so English and Chinese reports compare.
+   */
+  private async loadClusterClaims(): Promise<Map<string, ClusterClaim>> {
+    const since = new Date(Date.now() - CLUSTER_LOOKBACK_HOURS * 3600_000);
+    const mains = await this.prisma.hotspot.findMany({
+      where: {
+        isClusterMain: true,
+        clusterKey: { not: null },
+        OR: [{ publishedAt: { gte: since } }, { createdAt: { gte: since } }],
+      },
+      select: { id: true, clusterKey: true, source: true, sourceTier: true, title: true, titleZh: true, eventKey: true },
+    });
+    const claims = new Map<string, ClusterClaim>();
+    for (const m of mains) {
+      claims.set(m.clusterKey!, {
+        hotspotId: m.id,
+        authority: getAuthorityScore(m.source, m.sourceTier as SourceTier | null),
+        tokens: matchTokens(m.title, m.titleZh),
+        eventWords: eventKeyWords(m.eventKey),
+        source: m.source,
+        roundup: isRoundupTitle(`${m.title} ${m.titleZh ?? ''}`),
+      });
+    }
+    return claims;
+  }
+
   private rememberRejections(keys: string[], scorings: ScoringResult[]): void {
     for (let j = 0; j < keys.length; j++) {
       const sc = scorings[j];
@@ -297,23 +332,9 @@ export class HotspotScheduler implements OnApplicationBootstrap {
 
     let created = 0;
     const CONCURRENCY = 15;
-    const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
-    // Preload existing cluster mains with their authority scores.
-    // New items can demote an old main if more authoritative (e.g. OpenAI Blog beats earlier V2EX repost).
-    const existingMains = await this.prisma.hotspot.findMany({
-      where: { createdAt: { gte: oneDayAgo }, isClusterMain: true },
-      select: { id: true, clusterKey: true, source: true, sourceTier: true, title: true },
-    });
-    const claimedClusters = new Map<string, ClusterClaim>();
-    for (const m of existingMains) {
-      if (!m.clusterKey) continue;
-      claimedClusters.set(m.clusterKey, {
-        hotspotId: m.id,
-        authority: getAuthorityScore(m.source, m.sourceTier as SourceTier | null),
-        tokens: tokenizeTitle(m.title),
-      });
-    }
+    // Events from the last 48h (CLUSTER_LOOKBACK_HOURS) a new item can join (or take over as a more authoritative main).
+    const claimedClusters = await this.loadClusterClaims();
 
     for (let i = 0; i < newItems.length; i += CONCURRENCY) {
       const slice = newItems.slice(i, i + CONCURRENCY);
@@ -334,8 +355,12 @@ export class HotspotScheduler implements OnApplicationBootstrap {
       this.rememberRejections(slice.map(item => `${item.url}|${item.source}`), scorings);
 
       // 方案2: remap each item to an existing similar cluster (token Jaccard) before planning.
-      const clusterTokens = slice.map(item => tokenizeTitle(item.title));
-      const keys = slice.map((_, j) => resolveClusterKey(clusterTokens[j], scorings[j].clusterKey, claimedClusters));
+      const clusterTokens = slice.map((item, j) => matchTokens(item.title, scorings[j].titleZh));
+      const eventWords = scorings.map(sc => eventKeyWords(sc.eventKey));
+      const keys = resolveBatchKeys(
+        slice.map((item, j) => ({ tokens: clusterTokens[j], eventWords: eventWords[j], baseKey: scorings[j].clusterKey, passes: passesStore(scorings[j]), source: item.source, roundup: isRoundupTitle(`${item.title} ${scorings[j].titleZh}`) })),
+        claimedClusters,
+      );
 
       // Plan cluster mains: pick the most authoritative item per cluster, collect demotions.
       const mainIdx = new Map<string, number>();
@@ -379,7 +404,7 @@ export class HotspotScheduler implements OnApplicationBootstrap {
               category: scoring.category, region,
               qualityScore: scoring.qualityScore, isCurated: scoring.isCurated,
               tags: scoring.tags.length > 0 ? JSON.stringify(scoring.tags) : null,
-              clusterKey: keys[idx], isClusterMain,
+              clusterKey: keys[idx], isClusterMain, eventKey: scoring.eventKey ?? null,
               importance: scoring.importance, summary: scoring.summary || null,
               recommendReason: scoring.recommendReason || null,
               titleZh: scoring.titleZh || null,
@@ -398,7 +423,7 @@ export class HotspotScheduler implements OnApplicationBootstrap {
 
           if (isClusterMain) {
             // Update in-memory claim so subsequent batches see the new authority
-            claimedClusters.set(keys[idx], { hotspotId: hotspot.id, authority, tokens: clusterTokens[idx] });
+            claimedClusters.set(keys[idx], { hotspotId: hotspot.id, authority, tokens: clusterTokens[idx], eventWords: eventWords[idx], source: item.source, roundup: isRoundupTitle(`${item.title} ${scoring.titleZh}`) });
           }
 
           if (scoring.isCurated && ['high', 'urgent'].includes(scoring.importance)) {
@@ -482,22 +507,9 @@ export class HotspotScheduler implements OnApplicationBootstrap {
 
     let created = 0;
     const CONCURRENCY = 15;
-    const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
-    // Preload existing cluster mains (shared with other paths via same Map structure).
-    const existingMains = await this.prisma.hotspot.findMany({
-      where: { createdAt: { gte: oneDayAgo }, isClusterMain: true },
-      select: { id: true, clusterKey: true, source: true, sourceTier: true, title: true },
-    });
-    const claimedClusters = new Map<string, ClusterClaim>();
-    for (const m of existingMains) {
-      if (!m.clusterKey) continue;
-      claimedClusters.set(m.clusterKey, {
-        hotspotId: m.id,
-        authority: getAuthorityScore(m.source, m.sourceTier as SourceTier | null),
-        tokens: tokenizeTitle(m.title),
-      });
-    }
+    // Events from the last 48h (CLUSTER_LOOKBACK_HOURS) a new item can join (or take over as a more authoritative main).
+    const claimedClusters = await this.loadClusterClaims();
 
     for (let i = 0; i < newItems.length; i += CONCURRENCY) {
       const slice = newItems.slice(i, i + CONCURRENCY);
@@ -512,8 +524,12 @@ export class HotspotScheduler implements OnApplicationBootstrap {
       this.rememberRejections(slice.map((it, idx) => `${it.tweet.url}|${sliceSources[idx]}`), scorings);
 
       // 方案2: remap each tweet to an existing similar cluster (token Jaccard) before planning.
-      const clusterTokens = slice.map(it => tokenizeTitle(it.tweet.title));
-      const keys = slice.map((_, j) => resolveClusterKey(clusterTokens[j], scorings[j].clusterKey, claimedClusters));
+      const clusterTokens = slice.map((it, j) => matchTokens(it.tweet.title, scorings[j].titleZh));
+      const eventWords = scorings.map(sc => eventKeyWords(sc.eventKey));
+      const keys = resolveBatchKeys(
+        slice.map((it, j) => ({ tokens: clusterTokens[j], eventWords: eventWords[j], baseKey: scorings[j].clusterKey, passes: passesStore(scorings[j]), source: sliceSources[j], roundup: isRoundupTitle(`${it.tweet.title} ${scorings[j].titleZh}`) })),
+        claimedClusters,
+      );
 
       // Plan cluster mains.
       const authorities = slice.map((it, idx) => getAuthorityScore(sliceSources[idx], it.account.tier));
@@ -550,7 +566,7 @@ export class HotspotScheduler implements OnApplicationBootstrap {
               category: scoring.category, region: scoring.region,
               qualityScore: scoring.qualityScore, isCurated: scoring.isCurated,
               tags: scoring.tags.length > 0 ? JSON.stringify(scoring.tags) : null,
-              clusterKey: keys[idx], isClusterMain,
+              clusterKey: keys[idx], isClusterMain, eventKey: scoring.eventKey ?? null,
               importance: scoring.importance, summary: scoring.summary || null,
               recommendReason: scoring.recommendReason || null,
               titleZh: scoring.titleZh || null,
@@ -570,7 +586,7 @@ export class HotspotScheduler implements OnApplicationBootstrap {
           });
 
           if (isClusterMain) {
-            claimedClusters.set(keys[idx], { hotspotId: hotspot.id, authority: authorities[idx], tokens: clusterTokens[idx] });
+            claimedClusters.set(keys[idx], { hotspotId: hotspot.id, authority: authorities[idx], tokens: clusterTokens[idx], eventWords: eventWords[idx], source, roundup: isRoundupTitle(`${it.tweet.title} ${scoring.titleZh}`) });
           }
 
           if (scoring.isCurated && ['high', 'urgent'].includes(scoring.importance)) {
@@ -640,20 +656,8 @@ export class HotspotScheduler implements OnApplicationBootstrap {
 
       // Preload existing cluster mains with their authority scores so a more authoritative
       // new item can demote an old main (e.g. OpenAI Blog beats earlier V2EX repost).
-      const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-      const existingMains = await this.prisma.hotspot.findMany({
-        where: { createdAt: { gte: oneDayAgo }, isClusterMain: true },
-        select: { id: true, clusterKey: true, source: true, sourceTier: true, title: true },
-      });
-      const claimedClusters = new Map<string, ClusterClaim>();
-      for (const m of existingMains) {
-        if (!m.clusterKey) continue;
-        claimedClusters.set(m.clusterKey, {
-          hotspotId: m.id,
-          authority: getAuthorityScore(m.source, m.sourceTier as SourceTier | null),
-          tokens: tokenizeTitle(m.title),
-        });
-      }
+      // Events from the last 48h (CLUSTER_LOOKBACK_HOURS) a new item can join (or take over as a more authoritative main).
+      const claimedClusters = await this.loadClusterClaims();
 
       const CONCURRENCY = 15;
       let twitterProcessed = 0, otherProcessed = 0;
@@ -679,8 +683,10 @@ export class HotspotScheduler implements OnApplicationBootstrap {
         // Resolve each item to a cluster: eventKey-derived key first, with the
         // existing 方案2 Jaccard fallback so reworded headlines of the same event
         // join one cluster instead of each becoming its own main.
-        const keys = analyzed.map((a, j) =>
-          resolveClusterKey(a.clusterTokens, a.baseClusterKey, claimedClusters));
+        const keys = resolveBatchKeys(
+          analyzed.map(a => ({ tokens: a.clusterTokens, eventWords: eventKeyWords(a.eventKey), baseKey: a.baseClusterKey, passes: true, source: a.item.source, roundup: isRoundupTitle(`${a.item.title} ${a.scoring.titleZh}`) })),
+          claimedClusters,
+        );
 
         // Batch-internal main selection: exactly one winner per cluster within
         // this slice (mirrors processDefaultSources). This is what stops the
@@ -798,7 +804,8 @@ export class HotspotScheduler implements OnApplicationBootstrap {
 
     // L1: prefer the model's semantic event fingerprint; fall back to token-md5
     // (computeClusterKey via scoring.clusterKey) when the model gave nothing usable.
-    const baseClusterKey = eventKeyToClusterKey(analysis.eventKey, item.title);
+    const eventKey = analysis.eventKey || scoring.eventKey;
+    const baseClusterKey = eventKeyToClusterKey(eventKey, item.title);
 
     return {
       item,
@@ -806,8 +813,9 @@ export class HotspotScheduler implements OnApplicationBootstrap {
       scoring,
       tier,
       authority: getAuthorityScore(item.source, tier),
-      clusterTokens: tokenizeTitle(item.title),
+      clusterTokens: matchTokens(item.title, scoring.titleZh),
       baseClusterKey,
+      eventKey,
     };
   }
 
@@ -851,7 +859,7 @@ export class HotspotScheduler implements OnApplicationBootstrap {
         category: scoring.category, region,
         sourceTier: tier, qualityScore: scoring.qualityScore, isCurated: scoring.isCurated,
         tags: scoring.tags.length > 0 ? JSON.stringify(scoring.tags) : null,
-        clusterKey, isClusterMain,
+        clusterKey, isClusterMain, eventKey: a.eventKey ?? null,
         biliCategory: item.biliCategory || null, biliTags: item.biliTags || null,
         favoritesCount: item.favoritesCount || null,
       },
@@ -860,7 +868,7 @@ export class HotspotScheduler implements OnApplicationBootstrap {
 
     if (isClusterMain) {
       // Update in-memory claim so subsequent batches see the new authority.
-      claimedClusters.set(clusterKey, { hotspotId: hotspot.id, authority, tokens: a.clusterTokens });
+      claimedClusters.set(clusterKey, { hotspotId: hotspot.id, authority, tokens: a.clusterTokens, eventWords: eventKeyWords(a.eventKey), source: item.source, roundup: isRoundupTitle(`${item.title} ${scoring.titleZh}`) });
     }
 
     this.logger.log(`  ✅ [${item.source}]: ${hotspot.title.slice(0, 40)}...`);
@@ -924,7 +932,6 @@ export class HotspotScheduler implements OnApplicationBootstrap {
     const rssItems = await this.rssService.fetchAllFeeds(15);
     this.logger.log(`📡 Got ${rssItems.length} RSS items`);
 
-    const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
     // Pre-check existence in bulk
     // Stale-on-discovery: items already older than MAX_AGE_HOURS when we first see
@@ -959,19 +966,8 @@ export class HotspotScheduler implements OnApplicationBootstrap {
 
     let created = 0;
     const CONCURRENCY = 15;
-    const existingMains = await this.prisma.hotspot.findMany({
-      where: { createdAt: { gte: oneDayAgo }, isClusterMain: true },
-      select: { id: true, clusterKey: true, source: true, sourceTier: true, title: true },
-    });
-    const claimedClusters = new Map<string, ClusterClaim>();
-    for (const m of existingMains) {
-      if (!m.clusterKey) continue;
-      claimedClusters.set(m.clusterKey, {
-        hotspotId: m.id,
-        authority: getAuthorityScore(m.source, m.sourceTier as SourceTier | null),
-        tokens: tokenizeTitle(m.title),
-      });
-    }
+    // Events from the last 48h (CLUSTER_LOOKBACK_HOURS) a new item can join (or take over as a more authoritative main).
+    const claimedClusters = await this.loadClusterClaims();
 
     for (let i = 0; i < newItems.length; i += CONCURRENCY) {
       const batch = newItems.slice(i, i + CONCURRENCY);
@@ -985,11 +981,15 @@ export class HotspotScheduler implements OnApplicationBootstrap {
       this.rememberRejections(batch.map(item => `${item.url}|rss_${item.feedConfig.category}`), scorings);
 
       // 方案2: remap each item to an existing similar cluster (token Jaccard) before planning.
-      const clusterTokens = batch.map(item => tokenizeTitle(item.title));
-      const keys = batch.map((_, j) => resolveClusterKey(clusterTokens[j], scorings[j].clusterKey, claimedClusters));
+      const sources = batch.map(item => `rss_${item.feedConfig.category}`);
+      const clusterTokens = batch.map((item, j) => matchTokens(item.title, scorings[j].titleZh));
+      const eventWords = scorings.map(sc => eventKeyWords(sc.eventKey));
+      const keys = resolveBatchKeys(
+        batch.map((item, j) => ({ tokens: clusterTokens[j], eventWords: eventWords[j], baseKey: scorings[j].clusterKey, passes: passesStore(scorings[j]), source: sources[j], roundup: isRoundupTitle(`${item.title} ${scorings[j].titleZh}`) })),
+        claimedClusters,
+      );
 
       // Plan cluster mains: pick the most authoritative item per cluster within this batch.
-      const sources = batch.map(item => `rss_${item.feedConfig.category}`);
       const authorities = batch.map((item, idx) =>
         getAuthorityScore(sources[idx], item.feedConfig.tier),
       );
@@ -1035,6 +1035,7 @@ export class HotspotScheduler implements OnApplicationBootstrap {
               tags: scoring.tags.length > 0 ? JSON.stringify(scoring.tags) : null,
               clusterKey: keys[idx],
               isClusterMain,
+              eventKey: scoring.eventKey ?? null,
               importance: scoring.importance,
               summary: scoring.summary || null,
               recommendReason: scoring.recommendReason || null,
@@ -1047,7 +1048,7 @@ export class HotspotScheduler implements OnApplicationBootstrap {
           });
 
           if (isClusterMain) {
-            claimedClusters.set(keys[idx], { hotspotId: hotspot.id, authority: authorities[idx], tokens: clusterTokens[idx] });
+            claimedClusters.set(keys[idx], { hotspotId: hotspot.id, authority: authorities[idx], tokens: clusterTokens[idx], eventWords: eventWords[idx], source, roundup: isRoundupTitle(`${item.title} ${scoring.titleZh}`) });
           }
 
           if (scoring.isCurated && ['high', 'urgent'].includes(scoring.importance)) {
@@ -1091,7 +1092,6 @@ export class HotspotScheduler implements OnApplicationBootstrap {
     const allPosts = await this.redditService.fetchAllSubreddits();
     this.logger.log(`🟠 Got ${allPosts.length} Reddit posts`);
 
-    const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
     const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000); // 48h freshness window
     // Upper bound: reject posts with future timestamps (same logic as filterByFreshness for RSS)
     const futureLimit = new Date(Date.now() + 60 * 60 * 1000); // 1h clock-skew tolerance
@@ -1126,20 +1126,8 @@ export class HotspotScheduler implements OnApplicationBootstrap {
     let created = 0;
     const CONCURRENCY = 15;
 
-    // Preload existing cluster mains
-    const existingMains = await this.prisma.hotspot.findMany({
-      where: { createdAt: { gte: oneDayAgo }, isClusterMain: true },
-      select: { id: true, clusterKey: true, source: true, sourceTier: true, title: true },
-    });
-    const claimedClusters = new Map<string, ClusterClaim>();
-    for (const m of existingMains) {
-      if (!m.clusterKey) continue;
-      claimedClusters.set(m.clusterKey, {
-        hotspotId: m.id,
-        authority: getAuthorityScore(m.source, m.sourceTier as SourceTier | null),
-        tokens: tokenizeTitle(m.title),
-      });
-    }
+    // Events from the last 48h (CLUSTER_LOOKBACK_HOURS) a new item can join (or take over as a more authoritative main).
+    const claimedClusters = await this.loadClusterClaims();
 
     for (let i = 0; i < toScore.length; i += CONCURRENCY) {
       const batch = toScore.slice(i, i + CONCURRENCY);
@@ -1160,9 +1148,11 @@ export class HotspotScheduler implements OnApplicationBootstrap {
       this.rememberRejections(batch.map((p, idx) => `${p.url}|${batchSources[idx]}`), scorings);
 
       // Cluster key resolution
-      const clusterTokens = batch.map(p => tokenizeTitle(p.title));
-      const keys = batch.map((_, j) =>
-        resolveClusterKey(clusterTokens[j], scorings[j].clusterKey, claimedClusters),
+      const clusterTokens = batch.map((p, j) => matchTokens(p.title, scorings[j].titleZh));
+      const eventWords = scorings.map(sc => eventKeyWords(sc.eventKey));
+      const keys = resolveBatchKeys(
+        batch.map((p, j) => ({ tokens: clusterTokens[j], eventWords: eventWords[j], baseKey: scorings[j].clusterKey, passes: passesStore(scorings[j]), source: batchSources[j], roundup: isRoundupTitle(`${p.title} ${scorings[j].titleZh}`) })),
+        claimedClusters,
       );
 
       // Plan cluster mains within this batch
@@ -1210,6 +1200,7 @@ export class HotspotScheduler implements OnApplicationBootstrap {
               tags: scoring.tags.length > 0 ? JSON.stringify(scoring.tags) : null,
               clusterKey: keys[idx],
               isClusterMain,
+              eventKey: scoring.eventKey ?? null,
               importance: scoring.importance,
               summary: scoring.summary || null,
               recommendReason: scoring.recommendReason || null,
@@ -1225,7 +1216,7 @@ export class HotspotScheduler implements OnApplicationBootstrap {
           });
 
           if (isClusterMain) {
-            claimedClusters.set(keys[idx], { hotspotId: hotspot.id, authority: authorities[idx], tokens: clusterTokens[idx] });
+            claimedClusters.set(keys[idx], { hotspotId: hotspot.id, authority: authorities[idx], tokens: clusterTokens[idx], eventWords: eventWords[idx], source, roundup: isRoundupTitle(`${post.title} ${scoring.titleZh}`) });
           }
 
           if (scoring.isCurated && ['high', 'urgent'].includes(scoring.importance)) {

@@ -10,7 +10,8 @@ import {
   fetchTrendingBoardSSR,
 } from '@/lib/server-api';
 import { generateHotspotListSchema, safeJsonLd } from '@/lib/structured-data';
-import { displayTitle } from '@/lib/utils';
+import { localTitle, localSummary } from '@/lib/utils';
+import { getT } from '@/lib/locale-server';
 
 /**
  * Rendered per request rather than prerendered at build time.
@@ -39,21 +40,23 @@ export default async function CuratedPage() {
     fetchRecentDigestsSSR(),
   ]);
   const digest = recent[0] ? await fetchDigestSSR(recent[0].date) : null;
+  const { locale, tr } = await getT();
 
   // ItemList tells AI engines this page is an aggregated feed rather than one
   // article, each entry links to its /items page.
   const listSchema = generateHotspotListSchema(
     items.map((item) => ({
       id: item.id,
-      title: displayTitle(item),
+      title: localTitle(item, locale),
       // publishedAt is optional on Hotspot; createdAt is always present.
       publishedAt: item.publishedAt || item.createdAt,
-      description: item.summary,
+      description: localSummary(item, locale) ?? undefined,
     })),
     {
-      name: '精选 AI 资讯',
-      description: '经 AI 五维评分筛选的高质量 AI 行业资讯',
+      name: tr('精选 AI 资讯', 'AI news picks'),
+      description: tr('经 AI 五维评分筛选的高质量 AI 行业资讯', 'AI industry news picked by a five-dimension AI score'),
     },
+    tr('', '/en'),
   );
 
   return (

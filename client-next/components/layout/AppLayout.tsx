@@ -7,6 +7,8 @@ import { useTheme } from '@/providers/ThemeProvider';
 import { cn } from '@/lib/utils';
 import { SiteHeader, isActive } from './SiteHeader';
 import { FollowSync } from '../follows/FollowSync';
+import { stripLocale, type MessageKey } from '@/lib/i18n';
+import { useLocale } from '@/providers/LocaleProvider';
 
 interface AppLayoutProps {
   unreadCount: number;
@@ -14,12 +16,12 @@ interface AppLayoutProps {
 }
 
 /** Phone tab bar: the five places people go most. Everything else is in the header menu. */
-const MOBILE_TABS = [
-  { path: '/curated', label: '精选', Icon: Star },
-  { path: '/hot', label: '热点', Icon: Flame },
-  { path: '/digest', label: '日报', Icon: CalendarDays },
-  { path: '/topics', label: '主题', Icon: Shapes },
-  { path: '/keywords', label: '关注', Icon: Bookmark },
+const MOBILE_TABS: Array<{ path: string; label: MessageKey; Icon: typeof Star }> = [
+  { path: '/curated', label: 'tab.curated', Icon: Star },
+  { path: '/hot', label: 'tab.hot', Icon: Flame },
+  { path: '/digest', label: 'tab.digest', Icon: CalendarDays },
+  { path: '/topics', label: 'tab.topics', Icon: Shapes },
+  { path: '/keywords', label: 'tab.follows', Icon: Bookmark },
 ];
 
 /**
@@ -27,8 +29,9 @@ const MOBILE_TABS = [
  * bottom tab bar. See DESIGN.md for the layout rules.
  */
 export function AppLayout({ unreadCount, children }: AppLayoutProps) {
-  const pathname = usePathname();
+  const pathname = usePathname() || '/';
   const { theme, toggleTheme } = useTheme();
+  const { t, href } = useLocale();
 
   return (
     <LazyMotion features={domAnimation} strict>
@@ -41,7 +44,7 @@ export function AppLayout({ unreadCount, children }: AppLayoutProps) {
           <main className="flex-1 overflow-y-scroll pb-16 lg:pb-0">{children}</main>
 
           <nav
-            aria-label="主要页面"
+            aria-label={t('nav.main')}
             className="fixed inset-x-0 bottom-0 z-40 flex border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] pb-[env(safe-area-inset-bottom)] lg:hidden"
           >
             {MOBILE_TABS.map(({ path, label, Icon }) => {
@@ -52,11 +55,11 @@ export function AppLayout({ unreadCount, children }: AppLayoutProps) {
                 // prefetches it.
                 <Link
                   key={path}
-                  href={path}
+                  href={href(path)}
                   aria-current={active ? 'page' : undefined}
                   onClick={(e) => {
                     // Tapping the current tab resets that view (e.g. 日报 back to today).
-                    if (pathname === path) {
+                    if (stripLocale(pathname) === path) {
                       e.preventDefault();
                       window.dispatchEvent(new CustomEvent('nav:reset', { detail: { path } }));
                     }
@@ -67,7 +70,7 @@ export function AppLayout({ unreadCount, children }: AppLayoutProps) {
                   )}
                 >
                   <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
-                  {label}
+                  {t(label)}
                 </Link>
               );
             })}

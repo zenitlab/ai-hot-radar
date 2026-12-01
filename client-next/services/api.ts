@@ -305,6 +305,8 @@ export interface NewsItem {
   id: string;
   title: string;
   titleZh?: string | null;
+  titleEn?: string | null;
+  summaryEn?: string | null;
   url: string;
   source: string;
   createdAt: string;

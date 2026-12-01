@@ -6,6 +6,7 @@ import { cn } from '../../lib/utils';
 import { relativeTime } from '../../utils/relativeTime';
 import { Skeleton } from '../common/Loader';
 import type { EntityCardSummary, RelatedData } from '../../services/api';
+import { useLocale } from '@/providers/LocaleProvider';
 
 export const ENTITY_TYPE_LABEL: Record<string, string> = {
   model: '模型',
@@ -13,6 +14,10 @@ export const ENTITY_TYPE_LABEL: Record<string, string> = {
   product: '产品',
   technology: '技术',
   person: '人物',
+};
+
+export const ENTITY_TYPE_LABEL_EN: Record<string, string> = {
+  model: 'Model', company: 'Company', product: 'Product', technology: 'Technology', person: 'Person',
 };
 
 const TYPE_ICON: Record<string, React.ElementType> = {
@@ -40,6 +45,7 @@ export function EntityCard({ entity, isSelected, isRefreshing, onClick, onRefres
   })();
 
   const type = entity.type ?? relData?.type ?? 'technology';
+  const { locale, tr, href } = useLocale();
   const TypeIcon = TYPE_ICON[type] ?? Zap;
   const isLoading = !entity.relatedData;
   const products = relData?.relatedProducts?.slice(0, 4) ?? [];
@@ -57,7 +63,7 @@ export function EntityCard({ entity, isSelected, isRefreshing, onClick, onRefres
       <button
         type="button"
         onClick={onClick}
-        aria-label={`查看 ${entity.name}`}
+        aria-label={tr(`查看 ${entity.name}`, `Open ${entity.name}`)}
         aria-pressed={isSelected}
         className="absolute inset-0 z-10 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent-blue)]"
       />
@@ -67,7 +73,7 @@ export function EntityCard({ entity, isSelected, isRefreshing, onClick, onRefres
           {entity.name}
           <span className="ml-2 inline-flex items-center gap-1 text-[13px] font-normal text-[var(--text-muted)]">
             <TypeIcon className="h-3.5 w-3.5" aria-hidden="true" />
-            {ENTITY_TYPE_LABEL[type] ?? type}
+            {(locale === 'en' ? ENTITY_TYPE_LABEL_EN : ENTITY_TYPE_LABEL)[type] ?? type}
           </span>
         </h3>
         {onRefresh && onDelete && (
@@ -75,8 +81,8 @@ export function EntityCard({ entity, isSelected, isRefreshing, onClick, onRefres
             <button
               type="button"
               onClick={onRefresh}
-              title="重新生成简介和关系"
-              aria-label={`重新生成 ${entity.name} 的简介和关系`}
+              title={tr('重新生成简介和关系', 'Regenerate profile and relations')}
+              aria-label={tr(`重新生成 ${entity.name} 的简介和关系`, `Regenerate the profile and relations of ${entity.name}`)}
               disabled={isRefreshing}
               className="rounded p-1.5 text-[var(--text-muted)] hover:text-[var(--accent-blue)] disabled:opacity-40"
             >
@@ -85,8 +91,8 @@ export function EntityCard({ entity, isSelected, isRefreshing, onClick, onRefres
             <button
               type="button"
               onClick={onDelete}
-              title="取消关注"
-              aria-label={`取消关注 ${entity.name}`}
+              title={tr('取消关注', 'Stop tracking')}
+              aria-label={tr(`取消关注 ${entity.name}`, `Stop tracking ${entity.name}`)}
               className="rounded p-1.5 text-[var(--text-muted)] hover:text-[var(--accent-red)]"
             >
               <Trash2 className="h-3.5 w-3.5" />
@@ -101,7 +107,7 @@ export function EntityCard({ entity, isSelected, isRefreshing, onClick, onRefres
           <Skeleton className="h-2.5 w-4/5" />
         </div>
       ) : (
-        entity.summary && (
+        entity.summary && locale === 'zh' && (
           <p className="mt-1 line-clamp-2 pr-3 text-[13px] leading-relaxed text-[var(--text-secondary)]">{entity.summary}</p>
         )
       )}
@@ -125,7 +131,7 @@ export function EntityCard({ entity, isSelected, isRefreshing, onClick, onRefres
         <ul className="relative z-20 mt-2 space-y-1 pr-3">
           {entity.latestNews.slice(0, 2).map((n) => (
             <li key={n.id} className="truncate text-[13px] leading-snug">
-              <Link href={`/items/${n.id}`} className="text-[var(--text-secondary)] hover:text-[var(--accent-blue)]">
+              <Link href={href(`/items/${n.id}`)} className="text-[var(--text-secondary)] hover:text-[var(--accent-blue)]">
                 <ItemTitle item={n} />
               </Link>
             </li>
@@ -135,10 +141,14 @@ export function EntityCard({ entity, isSelected, isRefreshing, onClick, onRefres
 
       <p className="mt-2 flex gap-3 text-xs text-[var(--text-muted)]">
         <span>
-          今天提及{' '}
+          {tr('今天提及', 'Mentions today')}{' '}
           <span className={cn('font-semibold tabular-nums', entity.todayMentions > 0 && 'text-[var(--heat-4)]')}>{entity.todayMentions}</span>
         </span>
-        <span>{isLoading ? '正在生成简介' : `${relativeTime(entity.lastRefresh)}更新`}</span>
+        <span>
+          {isLoading
+            ? tr('正在生成简介', 'Writing profile')
+            : tr(`${relativeTime(entity.lastRefresh)}更新`, `Updated ${relativeTime(entity.lastRefresh, locale)}`)}
+        </span>
       </p>
     </div>
   );

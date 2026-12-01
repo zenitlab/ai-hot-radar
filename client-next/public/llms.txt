@@ -4,6 +4,8 @@
 
 内容为中文。日期按北京时间（UTC+8）计算。
 
+English interface: every page also exists under `/en` (e.g. https://aihotradar.com/en/hot). Items carry `titleEn` (English title for items whose original title isn't English; otherwise `title` is already English) and `summaryEn` (English summary, may be empty for the newest items). Story overviews and the daily digest are Chinese only. The API is the same for both languages.
+
 ## 核心页面
 
 - [精选资讯](https://aihotradar.com/curated): 经 AI 质量评分筛选的高分内容，按时间排序。支持按分类（模型/产品/行业/论文/社区）和地区（国内/国外）筛选

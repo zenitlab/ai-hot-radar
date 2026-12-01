@@ -3,6 +3,9 @@ import { Archivo } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/providers/ThemeProvider";
 import { AppLayout } from "@/components/layout/AppLayout";
+import { LocaleProvider } from "@/providers/LocaleProvider";
+import { getLocale } from "@/lib/locale-server";
+import { htmlLang } from "@/lib/i18n";
 import { generateOrganizationSchema, generateWebSiteSchema, safeJsonLd } from "@/lib/structured-data";
 
 // Self-hosted via next/font: zero layout shift, no render-blocking request.
@@ -16,8 +19,7 @@ const archivo = Archivo({
 
 // Runs before first paint: the saved choice, else the system setting. Without
 // it a light-mode visitor would see the dark :root palette flash on load.
-// Also restores the 中 / 原 title choice (components/layout/TitleModeToggle.tsx).
-const THEME_SCRIPT = `(function(){try{var d=document.documentElement,t=localStorage.getItem('aihot-theme');if(t!=='light'&&t!=='dark'){t=window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'}d.setAttribute('data-theme',t);if(localStorage.getItem('aihot-title-mode')==='original')d.setAttribute('data-title-mode','original')}catch(e){}})()`;
+const THEME_SCRIPT = `(function(){try{var d=document.documentElement,t=localStorage.getItem('aihot-theme');if(t!=='light'&&t!=='dark'){t=window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'}d.setAttribute('data-theme',t)}catch(e){}})()`;
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://aihotradar.com";
 
@@ -27,7 +29,7 @@ const DEFAULT_SITE_URL = "https://aihotradar.com";
 const safeSiteUrl = URL.canParse(siteUrl) ? siteUrl : DEFAULT_SITE_URL;
 const metadataBase = new URL(safeSiteUrl);
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   metadataBase,
   title: {
     default: "AI 热点雷达：AI 新闻资讯与今日 AI 热点",
@@ -95,6 +97,23 @@ export const metadata: Metadata = {
 };
 
 /**
+ * Same metadata for both languages, except the title template: English pages
+ * (/en/..., see proxy.ts) end in "| AI Hot Radar". Keep `verification` here.
+ */
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getLocale();
+  if (locale !== "en") return baseMetadata;
+  return {
+    ...baseMetadata,
+    title: {
+      default: "AI Hot Radar: AI news and today's trending AI stories",
+      template: "%s | AI Hot Radar",
+    },
+    openGraph: { ...baseMetadata.openGraph, locale: "en_US", siteName: "AI Hot Radar" },
+  };
+}
+
+/**
  * RSS feeds, rendered as literal <link> tags rather than via
  * `metadata.alternates.types`.
  *
@@ -120,16 +139,24 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   const orgSchema = generateOrganizationSchema();
   const siteSchema = generateWebSiteSchema();
+  // From the URL (/en/... is English, see proxy.ts). English pages show the
+  // English title (else the original), via data-title-mode (see ItemTitle).
+  const locale = await getLocale();
 
   return (
-    <html lang="zh-CN" suppressHydrationWarning className={archivo.variable}>
+    <html
+      lang={htmlLang(locale)}
+      suppressHydrationWarning
+      className={archivo.variable}
+      data-title-mode={locale === "en" ? "en" : undefined}
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         {/* GEO: RSS 是生态支持最广的机器可读格式，便于聚合器与 AI 工具发现数据 */}
@@ -153,9 +180,11 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-dvh">
-        <ThemeProvider>
-          <AppLayout unreadCount={0}>{children}</AppLayout>
-        </ThemeProvider>
+        <LocaleProvider locale={locale}>
+          <ThemeProvider>
+            <AppLayout unreadCount={0}>{children}</AppLayout>
+          </ThemeProvider>
+        </LocaleProvider>
       </body>
     </html>
   );

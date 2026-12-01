@@ -10,6 +10,7 @@ import type { Keyword } from '../services/api';
 // FilterState and defaultFilterState live in lib/filterState to keep
 // this component file free of non-component exports (Fast Refresh).
 import { type FilterState, defaultFilterState } from '../lib/filterState';
+import { useLocale } from '@/providers/LocaleProvider';
 export type { FilterState } from '../lib/filterState';
 export { defaultFilterState } from '../lib/filterState';
 
@@ -130,6 +131,25 @@ const REAL_OPTIONS = [
   { value: 'false', label: '⚠️ 疑似虚假' },
 ];
 
+/** English for the option labels above, including the Chinese outlets' English names. */
+const EN: Record<string, string> = {
+  '最新发现': 'Newest found', '最新发布': 'Newest published', '重要程度': 'Importance', '相关性': 'Relevance', '热度综合': 'Heat',
+  '全部来源': 'All sources', 'X (搜索)': 'X (search)', 'OpenAI 部署安全': 'OpenAI Deployment Safety',
+  '全部等级': 'All levels', '紧急': 'Urgent', '重要': 'Important', '一般': 'Notable', '较低': 'Minor',
+  '全部时间': 'Any time', '最近 1 小时': 'Last hour', '今天': 'Today', '最近 7 天': 'Last 7 days', '最近 30 天': 'Last 30 days',
+  '全部': 'All', '✅ 真实': '✅ Genuine', '⚠️ 疑似虚假': '⚠️ Possibly false',
+  '全部关键词': 'All keywords', '来源': 'Source', '关键词': 'Keyword', '时间': 'Time', '真实性': 'Authenticity',
+  // Chinese outlets (same English names as lib/sourceMeta.tsx).
+  'IT之家': 'IT Home', '36氪': '36Kr', '财联社': 'CLS (Cailian Press)', '雪球': 'Xueqiu', '中国新闻网': 'China News Service',
+  '掘金': 'Juejin',
+};
+
+/** Label in the reader's language; unknown labels (source and keyword names) pass through. */
+function useLabel() {
+  const { locale } = useLocale();
+  return (label: string) => (locale === 'en' ? EN[label] ?? label : label);
+}
+
 // Dropdown component
 function Dropdown({
   label,
@@ -143,6 +163,8 @@ function Dropdown({
   onChange: (v: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const L = useLabel();
+  const { tr } = useLocale();
   const selected = options.find(o => o.value === value);
   const isActive = value !== '';
 
@@ -158,7 +180,7 @@ function Dropdown({
             : "bg-[var(--input-bg)] text-[var(--text-secondary)] border border-[var(--input-border)] hover:border-[var(--card-border-hover)] hover:text-[var(--text-primary)]"
         )}
       >
-        <span>{isActive ? selected?.label : label}</span>
+        <span>{L((isActive ? selected?.label : label) ?? '')}</span>
         <ChevronDown className={cn("w-3 h-3 transition-transform", open && "rotate-180")} />
       </button>
 
@@ -168,7 +190,7 @@ function Dropdown({
             <button
               type="button"
               className="fixed inset-0 z-40 cursor-default"
-              aria-label="关闭下拉菜单"
+              aria-label={tr('关闭下拉菜单', 'Close menu')}
               onClick={() => setOpen(false)}
             />
             <m.div
@@ -191,7 +213,7 @@ function Dropdown({
                   )}
                 >
                   {value === option.value && <Check className="w-3 h-3 shrink-0" />}
-                  <span className={cn(option.color)}>{option.label}</span>
+                  <span className={cn(option.color)}>{L(option.label)}</span>
                 </button>
               ))}
             </m.div>
@@ -204,6 +226,8 @@ function Dropdown({
 
 export default function FilterSortBar({ filters, onChange, keywords }: FilterSortBarProps) {
   const [showFilters, setShowFilters] = useState(false);
+  const L = useLabel();
+  const { tr } = useLocale();
   const sortScrollRef = useRef<HTMLDivElement>(null);
   const [sortCanScrollRight, setSortCanScrollRight] = useState(false);
 
@@ -279,7 +303,7 @@ export default function FilterSortBar({ filters, onChange, keywords }: FilterSor
                   )}
                 >
                   <Icon className="w-3 h-3" />
-                  {opt.label}
+                  {L(opt.label)}
                 </button>
               );
             })}
@@ -291,7 +315,7 @@ export default function FilterSortBar({ filters, onChange, keywords }: FilterSor
               <button
                 type="button"
                 onClick={handleSortScrollRight}
-                aria-label="向右滚动查看更多排序"
+                aria-label={tr('向右滚动查看更多排序', 'Scroll for more sort options')}
                 className="absolute top-1/2 -translate-y-1/2 right-1.5 z-10 w-6 h-6 rounded-full flex items-center justify-center bg-[var(--card-bg)] border border-[var(--card-border-hover)] text-[var(--text-secondary)] hover:text-[var(--accent-blue)] dark:hover:text-blue-400 shadow-sm transition-colors"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -311,7 +335,7 @@ export default function FilterSortBar({ filters, onChange, keywords }: FilterSor
           )}
         >
           <Filter className="w-3.5 h-3.5" />
-          筛选
+          {tr('筛选', 'Filter')}
           {activeFilterCount > 0 && (
             <span className="w-4 h-4 rounded-full bg-[var(--accent-blue)] text-[10px] text-[var(--on-accent)] flex items-center justify-center font-bold">
               {activeFilterCount}
@@ -327,7 +351,7 @@ export default function FilterSortBar({ filters, onChange, keywords }: FilterSor
             className="flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
           >
             <RotateCcw className="w-3 h-3" />
-            重置
+            {tr('重置', 'Reset')}
           </button>
         )}
         {/* Active Filter Tags */}
@@ -335,31 +359,31 @@ export default function FilterSortBar({ filters, onChange, keywords }: FilterSor
           <div className="flex items-center gap-1.5 flex-wrap">
             {filters.source && (
               <FilterTag
-                label={SOURCE_OPTIONS.find(o => o.value === filters.source)?.label || filters.source}
+                label={L(SOURCE_OPTIONS.find(o => o.value === filters.source)?.label || filters.source)}
                 onRemove={() => update('source', '')}
               />
             )}
             {filters.importance && (
               <FilterTag
-                label={IMPORTANCE_OPTIONS.find(o => o.value === filters.importance)?.label || filters.importance}
+                label={L(IMPORTANCE_OPTIONS.find(o => o.value === filters.importance)?.label || filters.importance)}
                 onRemove={() => update('importance', '')}
               />
             )}
             {filters.keywordId && (
               <FilterTag
-                label={keywords.find(k => k.id === filters.keywordId)?.text || '关键词'}
+                label={keywords.find(k => k.id === filters.keywordId)?.text || L('关键词')}
                 onRemove={() => update('keywordId', '')}
               />
             )}
             {filters.timeRange && (
               <FilterTag
-                label={TIME_RANGE_OPTIONS.find(o => o.value === filters.timeRange)?.label || filters.timeRange}
+                label={L(TIME_RANGE_OPTIONS.find(o => o.value === filters.timeRange)?.label || filters.timeRange)}
                 onRemove={() => update('timeRange', '')}
               />
             )}
             {filters.isReal && (
               <FilterTag
-                label={REAL_OPTIONS.find(o => o.value === filters.isReal)?.label || '真实性'}
+                label={L(REAL_OPTIONS.find(o => o.value === filters.isReal)?.label || '真实性')}
                 onRemove={() => update('isReal', '')}
               />
             )}
@@ -391,13 +415,14 @@ export default function FilterSortBar({ filters, onChange, keywords }: FilterSor
 }
 
 function FilterTag({ label, onRemove }: { label: string; onRemove: () => void }) {
+  const { tr } = useLocale();
   return (
     <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[var(--accent-blue)]/10 text-[var(--accent-blue)]/10 dark:text-blue-400 text-[10px] font-medium border border-[var(--accent-blue)]/20 dark:border-blue-500/20">
       {label}
       <button
         type="button"
         onClick={onRemove}
-        aria-label={`移除筛选条件 ${label}`}
+        aria-label={tr(`移除筛选条件 ${label}`, `Remove filter ${label}`)}
         className="hover:text-white transition-colors"
       >
         <X className="w-2.5 h-2.5" />

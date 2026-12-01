@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { cn } from "../../lib/utils";
 import { BackToTop } from "../common/BackToTop";
+import { useLocale } from "@/providers/LocaleProvider";
 
 /**
  * Changelog entries — most recent first.
@@ -18,14 +19,50 @@ interface ChangelogEntry {
   /** One line a reader cares about: what they can now see or do. */
   title: string;
   items: string[];
+  /** English for /en/changelog; entries without it show the Chinese text there. */
+  en?: { title: string; items: string[] };
 }
 
 const CHANGELOG: ChangelogEntry[] = [
+  {
+    date: "2026-11-30",
+    version: "v0.23.0",
+    tag: "feature",
+    title: "网站有了英文版，热点榜收录的事件更全",
+    items: [
+      "右上角的「中 / EN」可以切换中文和英文界面，英文页面的网址以 /en 开头，可以直接分享给不看中文的朋友",
+      "英文界面里，资讯标题和摘要都是英文，中文媒体的报道也会译成英文标题；事件概览和日报仍是中文",
+      "同一件事被不同媒体用不同说法、不同语言报道时，现在能认出是同一件事，合成一个事件；热点榜和事件页能看到更多家来源，不再大多是只有一家报道的事",
+      "同一家媒体的系列文章、汇总类的早报不会再被误合成一件事",
+      "合并后原来的事件页地址会自动跳到合并后的事件，收藏和分享过的链接仍然能打开",
+      "顶栏只留一个「中 / EN」语言开关，原来的「中 / 原」标题切换去掉了；想看英文原标题，切到英文界面即可",
+    ],
+    en: {
+      title: "An English site, and a fuller trending board",
+      items: [
+        "The 中 / EN switch at the top right changes the interface language. English pages live under /en and can be shared directly",
+        "On the English site, headlines and summaries are in English, including reports from Chinese outlets; story overviews and the daily digest stay in Chinese",
+        "Reports of the same story worded differently or written in another language are now recognized as one story, so the trending board and story pages show many more sources per story",
+        "A series of articles from one outlet, or a morning roundup, is no longer mistaken for a single story",
+        "When stories are merged, the old story address redirects to the merged one, so saved and shared links still work",
+        "The header now has a single 中 / EN language switch; the separate title switch is gone, since the English site shows original English titles as they are",
+      ],
+    },
+  },
   {
     date: "2026-11-18",
     version: "v0.22.0",
     tag: "feature",
     title: "可以注册账号了",
+    en: {
+      title: "You can create an account",
+      items: [
+        "Sign up with email and password and your followed topics are saved to your account, on any phone or computer; topics you followed on this device before signing up come along",
+        "Change your password or sign out from the account menu at the top right",
+        "Following still works without an account; follows are then kept in this browser",
+        "Fixed taps on the bottom navigation sometimes doing nothing on phones",
+      ],
+    },
     items: [
       "用邮箱和密码注册登录，关注的主题存进账号，换手机、换电脑登录都在；注册前在这台设备上关注的主题会一起带进账号",
       "右上角的账号菜单里可以修改密码、退出登录",
@@ -38,6 +75,14 @@ const CHANGELOG: ChangelogEntry[] = [
     version: "v0.21.0",
     tag: "feature",
     title: "关注你在意的公司和方向",
+    en: {
+      title: "Follow the companies and fields you care about",
+      items: [
+        "Every topic has a Follow button: companies like OpenAI, Anthropic and DeepSeek, and fields like agents and AI coding",
+        "Following now has \"My topics\": the latest news from the topics you follow in one timeline, each item marked with its topic",
+        "No sign-in needed; follows are kept in this browser. The editor's tracked list moved to \"Tracked by the editor\"",
+      ],
+    },
     items: [
       "主题页每个主题都有「关注」按钮，OpenAI、Anthropic、DeepSeek 这类公司和 Agent、AI 编程这类方向都能关注",
       "「我的关注」新增「我关注的主题」：把关注的主题的最新资讯合在一起按时间排好，每条标出属于哪个主题",
@@ -577,17 +622,21 @@ const CHANGELOG: ChangelogEntry[] = [
 
 type Tag = NonNullable<ChangelogEntry["tag"]>;
 
-const TAGS: { tag: Tag; label: string; color: string }[] = [
-  { tag: "feature", label: "新功能", color: "var(--accent-blue)" },
-  { tag: "tweak", label: "优化", color: "var(--accent-amber)" },
-  { tag: "fix", label: "修复", color: "var(--accent-red)" },
+const TAGS: { tag: Tag; label: string; en: string; color: string }[] = [
+  { tag: "feature", label: "新功能", en: "New", color: "var(--accent-blue)" },
+  { tag: "tweak", label: "优化", en: "Improved", color: "var(--accent-amber)" },
+  { tag: "fix", label: "修复", en: "Fixed", color: "var(--accent-red)" },
 ];
 const TAG = Object.fromEntries(TAGS.map((t) => [t.tag, t])) as Record<Tag, (typeof TAGS)[number]>;
 
 const WEEK = "日一二三四五六";
-function dayLabel(d: string) {
+const WEEK_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTH_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function dayLabel(d: string, en = false) {
   const [y, m, day] = d.split("-").map(Number);
-  return { date: `${y} 年 ${m} 月 ${day} 日`, weekday: `周${WEEK[new Date(Date.UTC(y, m - 1, day)).getUTCDay()]}` };
+  const dow = new Date(Date.UTC(y, m - 1, day)).getUTCDay();
+  if (en) return { date: `${MONTH_EN[m - 1]} ${day}, ${y}`, weekday: WEEK_EN[dow] };
+  return { date: `${y} 年 ${m} 月 ${day} 日`, weekday: `周${WEEK[dow]}` };
 }
 
 /** Consecutive entries sharing a date (the list is newest first). */
@@ -616,6 +665,8 @@ const RAIL_CARD = "rounded-[14px] border border-[var(--card-border)] bg-[var(--c
 
 export function ChangelogView() {
   const [filter, setFilter] = useState<Tag | "all">("all");
+  const { locale, tr } = useLocale();
+  const en = locale === "en";
   const shown = filter === "all" ? CHANGELOG : CHANGELOG.filter((e) => e.tag === filter);
   const groups = groupByDate(shown);
   const count = (t: Tag) => CHANGELOG.filter((e) => e.tag === t).length;
@@ -630,13 +681,15 @@ export function ChangelogView() {
     <div className="mx-auto grid max-w-[1180px] gap-10 px-4 pb-12 pt-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_280px] lg:pt-8">
       <div className="min-w-0">
         <header className="mb-6">
-          <h1 className="text-[22px] font-bold">更新日志</h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">新功能、优化和修复都记在这里，最新的在最上面。</p>
+          <h1 className="text-[22px] font-bold">{tr("更新日志", "Changelog")}</h1>
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">
+            {tr("新功能、优化和修复都记在这里，最新的在最上面。", "New features, improvements and fixes, newest first. Older entries are in Chinese.")}
+          </p>
         </header>
 
         {/* Type filter for narrow screens; the rail has the same control on wide ones. */}
         <div className="mb-4 flex flex-wrap gap-2 lg:hidden">
-          {[{ tag: "all" as const, label: "全部" }, ...TAGS].map((t) => (
+          {[{ tag: "all" as const, label: "全部", en: "All" }, ...TAGS].map((t) => (
             <button
               key={t.tag}
               type="button"
@@ -649,14 +702,14 @@ export function ChangelogView() {
                   : "border-[var(--card-border)] text-[var(--text-secondary)]",
               )}
             >
-              {t.label}
+              {tr(t.label, t.en)}
             </button>
           ))}
         </div>
 
         <div className="space-y-5">
           {groups.map((g) => {
-            const { date, weekday } = dayLabel(g.date);
+            const { date, weekday } = dayLabel(g.date, en);
             return (
               <section
                 key={g.date}
@@ -670,6 +723,7 @@ export function ChangelogView() {
                 </h2>
                 {g.entries.map((entry) => {
                   const tag = entry.tag ? TAG[entry.tag] : null;
+                  const text = en && entry.en ? entry.en : entry;
                   return (
                     <article
                       key={entry.version}
@@ -680,14 +734,14 @@ export function ChangelogView() {
                         {tag && (
                           <p className="flex items-center gap-1.5 text-[13px] text-[var(--text-secondary)] sm:mt-1">
                             <i className="h-1.5 w-1.5 rounded-full" style={{ background: tag.color }} aria-hidden="true" />
-                            {tag.label}
+                            {tr(tag.label, tag.en)}
                           </p>
                         )}
                       </div>
-                      <div className="min-w-0">
-                        <h3 className="text-base font-bold leading-snug">{entry.title}</h3>
+                      <div className="min-w-0" lang={en && !entry.en ? "zh-CN" : undefined}>
+                        <h3 className="text-base font-bold leading-snug">{text.title}</h3>
                         <ul className="mt-1.5 list-disc space-y-1 pl-5 text-[15px] leading-relaxed text-[var(--text-secondary)] marker:text-[var(--text-muted)]">
-                          {entry.items.map((item, j) => (
+                          {text.items.map((item, j) => (
                             <li key={j}>{item}</li>
                           ))}
                         </ul>
@@ -701,11 +755,11 @@ export function ChangelogView() {
         </div>
       </div>
 
-      <aside className="hidden space-y-4 lg:block lg:sticky lg:top-6 lg:self-start" aria-label="筛选与跳转">
+      <aside className="hidden space-y-4 lg:block lg:sticky lg:top-6 lg:self-start" aria-label={tr("筛选与跳转", "Filter and jump")}>
         <section className={RAIL_CARD}>
-          <h2 className="mb-2 text-[15px] font-bold">按类型看</h2>
+          <h2 className="mb-2 text-[15px] font-bold">{tr("按类型看", "By type")}</h2>
           <ul>
-            {[{ tag: "all" as const, label: "全部", color: "var(--text-muted)", n: CHANGELOG.length }, ...TAGS.map((t) => ({ ...t, n: count(t.tag) }))].map((t) => (
+            {[{ tag: "all" as const, label: "全部", en: "All", color: "var(--text-muted)", n: CHANGELOG.length }, ...TAGS.map((t) => ({ ...t, n: count(t.tag) }))].map((t) => (
               <li key={t.tag}>
                 <button
                   type="button"
@@ -717,7 +771,7 @@ export function ChangelogView() {
                   )}
                 >
                   <i className="h-1.5 w-1.5 rounded-full" style={{ background: t.color }} aria-hidden="true" />
-                  {t.label}
+                  {tr(t.label, t.en)}
                   <span className="ml-auto tabular-nums text-[var(--text-muted)]">{t.n}</span>
                 </button>
               </li>
@@ -726,7 +780,7 @@ export function ChangelogView() {
         </section>
 
         <section className={RAIL_CARD}>
-          <h2 className="mb-2 text-[15px] font-bold">按月份</h2>
+          <h2 className="mb-2 text-[15px] font-bold">{tr("按月份", "By month")}</h2>
           <ul>
             {MONTHS.map((m) => {
               const [y, mo] = m.key.split("-").map(Number);
@@ -737,8 +791,8 @@ export function ChangelogView() {
                     onClick={() => jumpTo(m.firstDate)}
                     className="flex w-full items-center rounded-lg px-2.5 py-2 text-sm text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
                   >
-                    {y} 年 {mo} 月
-                    <span className="ml-auto tabular-nums text-[var(--text-muted)]">{m.count} 次更新</span>
+                    {tr(`${y} 年 ${mo} 月`, `${MONTH_EN[mo - 1]} ${y}`)}
+                    <span className="ml-auto tabular-nums text-[var(--text-muted)]">{tr(`${m.count} 次更新`, `${m.count} releases`)}</span>
                   </button>
                 </li>
               );
@@ -747,11 +801,11 @@ export function ChangelogView() {
         </section>
 
         <section className={RAIL_CARD}>
-          <h2 className="mb-1 text-[15px] font-bold">有想法或遇到问题</h2>
+          <h2 className="mb-1 text-[15px] font-bold">{tr("有想法或遇到问题", "Ideas or problems")}</h2>
           <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
-            想要的功能、用着不顺的地方，欢迎发邮件到{" "}
+            {tr("想要的功能、用着不顺的地方，欢迎发邮件到", "Features you want or things that don't work well: email")}{" "}
             <a href="mailto:gundam_zzc@126.com" className="text-[var(--accent-blue)] hover:underline">gundam_zzc@126.com</a>
-            ，或在 GitHub 提 issue。
+            {tr("，或在 GitHub 提 issue。", " or open an issue on GitHub.")}
           </p>
         </section>
       </aside>

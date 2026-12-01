@@ -113,6 +113,19 @@ const ALIASES: Record<string, string[]> = {
   google: ['谷歌'], microsoft: ['微软'], apple: ['苹果'], nvidia: ['英伟达'], amazon: ['亚马逊'],
   tesla: ['特斯拉'], alibaba: ['阿里'], tencent: ['腾讯'], baidu: ['百度'], bytedance: ['字节'],
   huawei: ['华为'], xiaomi: ['小米'], samsung: ['三星'], intel: ['英特尔'], qualcomm: ['高通'],
+  // Used by the English translation (utils/translate-en.ts): English names of Chinese companies.
+  moonshot: ['月之暗面'], zhipu: ['智谱'], doubao: ['豆包'], qwen: ['通义', '千问'], tongyi: ['通义'],
+  hunyuan: ['混元'], ernie: ['文心'], deepseek: ['深度求索'], meituan: ['美团'], jd: ['京东'],
+  antgroup: ['蚂蚁'], ant: ['蚂蚁'], kuaishou: ['快手'], kling: ['可灵'], unitree: ['宇树'],
+  stepfun: ['阶跃'], iflytek: ['科大讯飞', '讯飞'], sensetime: ['商汤'], netease: ['网易'],
+  oppo: ['欧珀'], honor: ['荣耀'], lenovo: ['联想'], tsmc: ['台积电'], smic: ['中芯'], cambricon: ['寒武纪'],
+  moore: ['摩尔线程'], biren: ['壁仞'], xpeng: ['小鹏'], nio: ['蔚来'], byd: ['比亚迪'], didi: ['滴滴'],
+  pinduoduo: ['拼多多'], meta: ['脸书'], openai: ['开放人工智能'], musk: ['马斯克'], altman: ['奥特曼'],
+  huang: ['黄仁勋'], jensen: ['黄仁勋'], zuckerberg: ['扎克伯格'], china: ['中国', '国内'], us: ['美国'],
+  japan: ['日本'], korea: ['韩国'], europe: ['欧洲'], eu: ['欧盟'], uk: ['英国'], india: ['印度'],
+  beijing: ['北京'], shanghai: ['上海'], shenzhen: ['深圳'], hangzhou: ['杭州'],
+  android: ['安卓'], wechat: ['微信'], alipay: ['支付宝'], douyin: ['抖音'], tiktok: ['抖音', 'TikTok'],
+  taobao: ['淘宝'], harmonyos: ['鸿蒙'], openharmony: ['开源鸿蒙'], zhihu: ['知乎'], weibo: ['微博'],
 };
 
 const squash = (s: string) => s.toLowerCase().replace(/[\s\-_]+/gu, '');
@@ -138,6 +151,102 @@ export function unsupportedTerms(text: string, source: string): string[] {
     }
   }
   return [...new Set(missing)];
+}
+
+/**
+ * Ordinary English words that may be capitalized at the start of a sentence or
+ * in a headline. Everything else capitalized, all-caps or containing a digit is
+ * treated as a name or version and must be backed by the source.
+ */
+const EN_COMMON = new Set(`a an the and or but of to in on at for from by with without into over under about after before
+as is are was were be been being has have had will would can could may might must should do does did not no new
+this that these those it its their his her they he she we you i our your my all any some more most less many much
+how why what when where who which while than then there here up down out off only also just still now first last next
+says said say report reports reported according amid against between during through until via per vs versus
+launch launches launched launching release releases released unveil unveils unveiled introduce introduces introduced
+announce announces announced open opens opened plan plans planned set sets raise raises raised file files filed
+sue sues sued deny denies denied claim claims claimed confirm confirms confirmed reveal reveals revealed
+add adds added update updates updated build builds built use uses used make makes made start starts started
+expand expands expanded cut cuts invest invests invested acquire acquires acquired partner partners partnered
+users user developers developer researchers research study paper model models company companies startup startups
+chip chips data center centers new chinese china's global first largest top major
+`.split(/\s+/u).filter(Boolean));
+
+/** Model-variant words a model likes to invent ("Chatterfly Pro"); they need backing like a version. */
+const VARIANT_WORDS = new Set(['pro', 'max', 'ultra', 'plus', 'mini', 'lite', 'turbo', 'flash', 'nano', 'air', 'preview', 'beta', 'instant', 'thinking']);
+
+const digitsOf = (s: string) => s.replace(/[^0-9]/gu, '');
+
+/**
+ * Product names, versions and numbers in an English translation that its
+ * (often Chinese) source doesn't back: the English counterpart of
+ * unsupportedTerms. Checked are words with a digit (by their digits, so
+ * "1.31 million" matches "131 万" and "171.5 billion" matches "1715 亿"),
+ * all-caps and mixed-case names ("IBIDEN", "JiuwenAgentOS") and variant words
+ * like "Pro". Plain capitalized words are not: a translation legitimately
+ * writes "Munich" for 慕尼黑 or title-cases a headline, and checking them
+ * rejected most good translations in a live run. A checked word passes when
+ * the source has it or it is the English name of a Chinese company (ALIASES).
+ */
+export function unsupportedTermsEn(text: string, source: string): string[] {
+  const haystack = squash(source);
+  // Digits of the source with separators removed: "1,715" and "1715" both read as 1715.
+  const sourceDigits = source.replace(/(?<=\d)[.,](?=\d)/gu, '');
+  const words = text.match(/[A-Za-z][A-Za-z0-9]*(?:[.\-+][A-Za-z0-9]+)*|\d+(?:[.,]\d+)*/gu) ?? [];
+  const missing: string[] = [];
+  for (const word of words) {
+    // A whole versioned name ("GPT-6.2", "Qwen-Audio-3.1") passes if the source has it as written.
+    if (haystack.includes(squash(word))) continue;
+    // Otherwise each hyphen part on its own: "AI-native" is "AI" + "native".
+    for (const part of word.split('-')) {
+      const key = squash(part);
+      if (key.length < 2 || GENERIC_TERMS.has(key) || EN_COMMON.has(key)) continue;
+      if (/\d/u.test(part)) {
+        const digits = digitsOf(part);
+        if (haystack.includes(key) || (digits && sourceDigits.includes(digits))) continue;
+        missing.push(part);
+        continue;
+      }
+      const productLike = /^[A-Z0-9]{2,}$/u.test(part) || /[a-z][A-Z]/u.test(part) || VARIANT_WORDS.has(key);
+      if (!productLike) continue;
+      if (haystack.includes(key)) continue;
+      if (ALIASES[key]?.some((alias) => source.includes(alias))) continue;
+      missing.push(part);
+    }
+  }
+  return [...new Set(missing)];
+}
+
+/** English stock sentences about reaction or significance (the counterpart of FILLER). */
+const FILLER_EN = /\b(?:sparked|drew|drawing|attracted|garnered)\b[^.!?]{0,30}\b(?:attention|discussion|debate|concern|interest)|\b(?:has|have) (?:not yet|yet to) (?:respond|comment)|\bwidely (?:discussed|watched)|\b(?:significant|major) (?:implications|milestone)|\bremains to be seen\b/iu;
+
+/** Sentences split at . ! ? followed by a space, so "Gemini 3.1 Pro" and "$1.5 billion" stay whole. */
+const sentencesEn = (s: string) => s.split(/(?<=[.!?])\s+/u).map((x) => x.trim()).filter(Boolean);
+
+/**
+ * groundSummary for English: one sentence for a thin source, and no
+ * follow-on sentence that is stock filler the source doesn't itself say.
+ */
+export function groundSummaryEn(summary: string, source: string, sourceBodyChars: number): string {
+  const [first, ...rest] = sentencesEn(summary);
+  if (!first) return '';
+  if (sourceBodyChars < THIN_SOURCE_CHARS) return first;
+  const kept = rest.filter((sentence) => {
+    const hit = sentence.match(FILLER_EN)?.[0];
+    return !hit || source.toLowerCase().includes(hit.toLowerCase());
+  });
+  return [first, ...kept].join(' ');
+}
+
+/** Years (19xx/20xx) in `text` that the source never states. */
+export function unsupportedYears(text: string, source: string): string[] {
+  return [...new Set(text.match(/\b(?:19|20)\d{2}\b/gu) ?? [])].filter((y) => !source.includes(y));
+}
+
+/** True when `text` reads as English: Latin letters and no Chinese characters. */
+export function isEnglishText(text: string | null | undefined): boolean {
+  if (!text) return false;
+  return !/[\u4e00-\u9fff]/u.test(text) && (text.match(/[A-Za-z]/gu)?.length ?? 0) >= 4;
 }
 
 /**

@@ -15,7 +15,9 @@ type Row = {
   id: string;
   title: string;
   titleZh: string | null;
+  titleEn: string | null;
   summary: string | null;
+  summaryEn: string | null;
   recommendReason: string | null;
   tags: string | null;
   category: string | null;
@@ -48,7 +50,7 @@ export class TopicsService {
     const rows: Row[] = await this.prisma.hotspot.findMany({
       where: { isCurated: true, isClusterMain: true, createdAt: { gte: since } },
       select: {
-        id: true, title: true, titleZh: true, summary: true, recommendReason: true, tags: true,
+        id: true, title: true, titleZh: true, titleEn: true, summary: true, summaryEn: true, recommendReason: true, tags: true,
         category: true, source: true, sourceTier: true, authorName: true, qualityScore: true,
         clusterKey: true, url: true, publishedAt: true, createdAt: true,
       },
@@ -125,7 +127,14 @@ export class TopicsService {
       .filter((r) => when(r) >= focusSince && sourcesOf(r).size >= 2)
       .sort((a, b) => sourcesOf(b).size - sourcesOf(a).size || (b.qualityScore ?? 0) - (a.qualityScore ?? 0))
       .slice(0, FOCUS_SIZE)
-      .map((r) => ({ id: r.id, title: r.titleZh || r.title, sourceCount: sourcesOf(r).size, clusterKey: r.clusterKey }));
+      .map((r) => ({
+        id: r.id,
+        title: r.titleZh || r.title,
+        // English site: our English title, else the source's own (the API stays Chinese-first).
+        titleEn: r.titleEn || r.title,
+        sourceCount: sourcesOf(r).size,
+        clusterKey: r.clusterKey,
+      }));
 
     const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
     const page = Math.min(Math.max(parseInt(pageRaw) || 1, 1), totalPages);
@@ -135,7 +144,9 @@ export class TopicsService {
         id: r.id,
         title: r.title,
         titleZh: r.titleZh,
+        titleEn: r.titleEn,
         summary: r.summary,
+        summaryEn: r.summaryEn,
         recommendReason: r.recommendReason,
         tags: r.tags,
         category: r.category,

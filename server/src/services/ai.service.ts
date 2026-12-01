@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type OpenAI from 'openai';
 import { createLlmClient } from '../utils/llm-client';
 import type { AIAnalysis } from '../types';
+import { normalizeEventKey } from '../utils/title-cluster';
 
 @Injectable()
 export class AiService {
@@ -256,13 +257,7 @@ export class AiService {
    * downstream falls back to the token-md5 cluster key.
    */
   private normalizeEventKey(raw: unknown): string | undefined {
-    if (typeof raw !== 'string') return undefined;
-    const slug = raw
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 80);
-    return slug.length >= 3 ? slug : undefined;
+    return normalizeEventKey(raw);
   }
 
   private buildAnalysisPrompt(keyword: string, preMatchResult: { matched: boolean; matchedTerms: string[] }): string {    const matchHint = preMatchResult.matched

@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { m, AnimatePresence } from 'framer-motion';
 import { ChevronUp } from 'lucide-react';
+import { useLocale } from '@/providers/LocaleProvider';
 
 /**
  * Floating "back to top" button. Appears in the bottom-right corner once the
@@ -24,6 +25,7 @@ const BUTTON_CLASSES =
   'transition-all duration-200';
 
 function FloatingButton({ onClick }: { onClick: () => void }) {
+  const { tr } = useLocale();
   return (
     <m.button
       key="back-to-top"
@@ -32,7 +34,7 @@ function FloatingButton({ onClick }: { onClick: () => void }) {
       exit={{ opacity: 0, scale: 0.8, y: 12 }}
       transition={{ duration: 0.2, ease: 'easeOut' }}
       onClick={onClick}
-      aria-label="回到顶部"
+      aria-label={tr('回到顶部', 'Back to top')}
       className={BUTTON_CLASSES}
     >
       <ChevronUp className="w-5 h-5" />

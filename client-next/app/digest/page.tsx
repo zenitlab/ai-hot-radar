@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { getT } from '@/lib/locale-server';
 
 /**
  * `/digest` is an alias for today's report. The canonical URLs live at
@@ -14,6 +15,7 @@ function getBeijingToday(): string {
   return new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
-export default function DigestPage() {
-  redirect(`/digest/${getBeijingToday()}`);
+export default async function DigestPage() {
+  const { lh } = await getT();
+  redirect(lh(`/digest/${getBeijingToday()}`));
 }

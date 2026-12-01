@@ -10,7 +10,7 @@ import { NextResponse } from 'next/server';
  *
  * Bump SKILL_VERSION whenever an endpoint or field described here changes.
  */
-const SKILL_VERSION = '2.0.0';
+const SKILL_VERSION = '2.1.0';
 
 export async function GET() {
   const site = process.env.NEXT_PUBLIC_SITE_URL || 'https://aihotradar.com';
@@ -81,6 +81,7 @@ AI Hot Radar 是中文 AI 资讯聚合站：每 30 分钟抓取 70 多个官方�
 
 - 先给结论性要点，每条附原文链接（\`url\`）；需要时附本站网页链接。
 - 中文标题优先用 \`titleZh\`，为空再用 \`title\`。
+- 用户用英文提问时：标题用 \`titleEn\`（为空时 \`title\` 本身就是英文原标题），摘要用 \`summaryEn\`（可能为空，为空时自己根据 \`summary\` 转述）。网页链接用 \`/en\` 开头的英文页（如 \`/en/story/{clusterKey}\`）。
 - 注明出处"AI Hot Radar · ${site.replace(/^https?:\/\//, '')}"；具体资讯同时注明它的原始来源。
 - 摘要和概览由 AI 根据报道生成，涉及数字、价格、日期等关键事实时，建议用户以原文为准。
 

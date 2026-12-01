@@ -69,6 +69,37 @@ export function eventKeyToClusterKey(eventKey: string | undefined, title: string
   return computeClusterKey(title);
 }
 
+/**
+ * Model-written event slug ("anthropic-denies-claude-sabotage"): lowercase
+ * ASCII words joined by hyphens, or undefined when too short to mean anything.
+ */
+export function normalizeEventKey(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const slug = raw
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
+  return slug.length >= 3 ? slug : undefined;
+}
+
+/** Words of an event slug, for fuzzy matching two slugs the model wrote differently. */
+export function eventKeyWords(eventKey: string | null | undefined): string[] {
+  if (!eventKey) return [];
+  return [...new Set(eventKey.split('-').filter((w) => w.length >= 2 && !LATIN_STOPWORDS.has(w)))];
+}
+
+/**
+ * Tokens used to compare an item with existing events. The Chinese title is
+ * preferred: every scored item has one, so an English report and a Chinese
+ * report of the same event are compared in the same language. The original
+ * title is the fallback for rows without one.
+ */
+export function matchTokens(title: string, titleZh?: string | null): string[] {
+  const zh = titleZh?.trim();
+  return tokenizeTitle(zh || title);
+}
+
 /** Jaccard similarity of two token sets: |intersection| / |union|, in [0, 1]. */
 export function jaccardSimilarity(a: string[], b: string[]): number {
   if (a.length === 0 || b.length === 0) return 0;
@@ -102,6 +133,26 @@ export const TITLE_SIM_THRESHOLD = 0.6;
 /** Overlap bar is stricter than AIHOT's 0.25 because we have no LLM relation check behind it. */
 export const TITLE_OVERLAP_THRESHOLD = 0.75;
 export const MIN_TOKENS_FOR_FUZZY = 4;
+/**
+ * Second route to the same event: the two model-written event slugs mostly
+ * agree (EVENT_WORDS_THRESHOLD Jaccard, at least EVENT_MIN_SHARED words) and
+ * the Chinese titles still overlap a little (EVENT_TITLE_OVERLAP). The title
+ * check is what keeps "openai-gpt-6-release" from swallowing an unrelated
+ * "openai-gpt-6-lawsuit" whose headline says something else.
+ */
+export const EVENT_WORDS_THRESHOLD = 0.5;
+export const EVENT_MIN_SHARED = 2;
+export const EVENT_TITLE_OVERLAP = 0.4;
+/**
+ * Roundups (早报, weekly digests, "X 件事一览") mention several events at once.
+ * A short headline is "contained" in them by the overlap measure, so they
+ * would swallow unrelated reports; they never join or absorb an event.
+ */
+const ROUNDUP_RE = /早报|晚报|午报|周报|月报|日报|快讯|速递|速览|一览|汇总|合集|盘点|精选|周刊|newsletter|roundup|weekly|digest|this week in|links? for/i;
+export const isRoundupTitle = (title: string) => ROUNDUP_RE.test(title);
+
+/** How far back new items look for an event to join; matches the 48h heat window. */
+export const CLUSTER_LOOKBACK_HOURS = 48;
 
 /**
  * Within one event, reports whose headline is all but a copy of an earlier

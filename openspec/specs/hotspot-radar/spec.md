@@ -110,9 +110,9 @@
 - AND B、C 标记为 `isClusterMain=false`
 - AND 全部 3 条入库（保留多源可追溯）
 
-#### 场景：24 小时内相似热点合并到已有 cluster
+#### 场景：48 小时内相似热点合并到已有 cluster
 
-- GIVEN 24 小时内已有热点 X：`clusterKey=xyz789`, `title="OpenAI launches GPT-5"`
+- GIVEN 48 小时内（`CLUSTER_LOOKBACK_HOURS`，与热度窗口一致，按发布时间或抓取时间）已有热点 X：`clusterKey=xyz789`, `title="OpenAI launches GPT-5"`
 - AND 新抓取热点 Y：`title="OpenAI releases GPT-5 with breakthrough reasoning"`
 - WHEN 系统调用 `resolveClusterKey` 并计算 Jaccard 相似度
 - THEN Jaccard 系数 = 0.75（> 阈值 0.6）
@@ -127,6 +127,29 @@
 - THEN Jaccard 系数 = 0.15（< 阈值 0.6）
 - AND 新热点生成独立 `clusterKey`
 - AND 标记为 `isClusterMain=true`（新 cluster 的 main）
+
+#### 场景：不同语言、不同说法的同一事件
+
+- GIVEN 已有热点 X：`titleZh="Anthropic 否认 Claude 被训练用于破坏工作"`, `eventKey="anthropic-deny-claude-sabotage"`
+- AND 新热点 Y：`title="Anthropic否认Claude破坏AI编码工作"`, 评分返回 `eventKey="anthropic-denies-claude-sabotage-claims"`
+- WHEN 系统调用 `resolveClusterKey`（比对用中文标题 `titleZh`，没有时用原标题）
+- THEN 标题 Jaccard 只有 0.36，不够单独合并
+- AND 事件标识词 Jaccard ≥ `EVENT_WORDS_THRESHOLD=0.5`、共有 ≥ 2 个词，且标题重合系数 ≥ `EVENT_TITLE_OVERLAP=0.4`
+- AND Y 复用 X 的 `clusterKey`
+- AND `eventKey` 由评分调用一并返回，不增加模型调用
+
+#### 场景：同一批次里的同一事件
+
+- GIVEN 同一批评分的两条热点 A、B 报道同一件事，库里还没有这个事件
+- WHEN 系统调用 `resolveBatchKeys`
+- THEN A 开出新事件，B 与 A 比对后加入同一个 `clusterKey`
+
+#### 场景：同一信源的模板化标题、汇总类内容不误合并
+
+- GIVEN 已有热点 X：`source=rss_aws_ml`, `titleZh="使用 Amazon Bedrock Agentic Retrieve 构建具备记忆能力的 AI 智能体"`
+- AND 新热点 Y：同一 `source`，`titleZh="使用 Amazon Bedrock AgentCore 构建 WhatsApp AI 智能体"`
+- THEN 同一信源（hackernews、bilibili、twitter、bing 等多作者信源除外）只有标题 Jaccard ≥ 0.8 才合并，Y 生成独立 `clusterKey`
+- AND 标题命中早报、周报、汇总、roundup 等（`isRoundupTitle`）的热点既不加入也不吸收其他事件
 
 #### 场景：标题过短跳过模糊匹配
 

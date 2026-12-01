@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { signOut, useSession } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { useDismiss } from './useDismiss';
+import { useLocale } from '@/providers/LocaleProvider';
 
 const ITEM = 'block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[var(--dropdown-item-hover)]';
 
@@ -13,6 +14,7 @@ export function AccountMenu() {
   const session = useSession();
   const pathname = usePathname();
   const router = useRouter();
+  const { t, href } = useLocale();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(ref, open, () => setOpen(false));
@@ -22,10 +24,10 @@ export function AccountMenu() {
   if (!user) {
     return (
       <Link
-        href={`/login?next=${encodeURIComponent(pathname)}`}
-        className="flex h-9 items-center rounded-lg px-2.5 text-sm font-medium text-[var(--accent-blue)] hover:bg-[var(--bg-hover)]"
+        href={href(`/login?next=${encodeURIComponent(pathname)}`)}
+        className="flex h-9 items-center whitespace-nowrap rounded-lg px-2.5 text-sm font-medium text-[var(--accent-blue)] hover:bg-[var(--bg-hover)]"
       >
-        登录
+        {t('account.signIn')}
       </Link>
     );
   }
@@ -35,7 +37,7 @@ export function AccountMenu() {
       <button
         type="button"
         aria-expanded={open}
-        aria-label={`账号 ${user.email}`}
+        aria-label={t('account.label', { email: user.email })}
         onClick={() => setOpen((o) => !o)}
         className={cn(
           'flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold uppercase',
@@ -47,9 +49,9 @@ export function AccountMenu() {
       {open && (
         <div className="absolute right-0 top-11 z-50 w-60 rounded-xl border border-[var(--card-border)] bg-[var(--dropdown-bg)] p-1 shadow-lg" onClick={() => setOpen(false)}>
           <p className="truncate px-3 pb-1 pt-2 text-[13px] text-[var(--text-muted)]">{user.email}</p>
-          <Link href="/keywords" className={ITEM}>我的关注</Link>
-          <Link href="/account" className={ITEM}>账号与密码</Link>
-          {user.isAdmin && <Link href="/admin" className={ITEM}>管理后台</Link>}
+          <Link href={href('/keywords')} className={ITEM}>{t('account.follows')}</Link>
+          <Link href={href('/account')} className={ITEM}>{t('account.settings')}</Link>
+          {user.isAdmin && <Link href={href('/admin')} className={ITEM}>{t('account.admin')}</Link>}
           <button
             type="button"
             className={cn(ITEM, 'border-t border-[var(--border-subtle)] text-[var(--text-secondary)]')}
@@ -58,7 +60,7 @@ export function AccountMenu() {
               router.refresh();
             }}
           >
-            退出登录
+            {t('account.signOut')}
           </button>
         </div>
       )}

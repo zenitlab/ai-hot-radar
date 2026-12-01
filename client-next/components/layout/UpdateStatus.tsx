@@ -6,6 +6,8 @@ import { getScanStatus, triggerHotspotCheck, type ScanStatus } from '@/services/
 import { useIsAdmin } from '@/lib/admin';
 import { cn } from '@/lib/utils';
 import { useDismiss } from './useDismiss';
+import type { Translate } from '@/lib/i18n';
+import { useLocale } from '@/providers/LocaleProvider';
 
 const POLL_MS = 60_000;
 const SCANNING_POLL_MS = 5_000;
@@ -34,12 +36,12 @@ const minutesBetween = (a: Date, b: Date) => Math.max(0, Math.round((b.getTime()
 const clock = (d: Date) =>
   d.toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hour12: false });
 
-function ago(iso: string | null, now: Date): string {
-  if (!iso) return '尚未更新';
+function ago(iso: string | null, now: Date, t: Translate): string {
+  if (!iso) return t('update.notYet');
   const min = minutesBetween(new Date(iso), now);
-  if (min < 1) return '刚刚更新';
-  if (min < 60) return `${min} 分钟前更新`;
-  return `${Math.floor(min / 60)} 小时前更新`;
+  if (min < 1) return t('update.justNow');
+  if (min < 60) return t('update.minutesAgo', { n: min });
+  return t('update.hoursAgo', { n: Math.floor(min / 60) });
 }
 
 /**
@@ -49,6 +51,7 @@ function ago(iso: string | null, now: Date): string {
 export function UpdateStatus() {
   const router = useRouter();
   const isAdmin = useIsAdmin();
+  const { t } = useLocale();
   const [status, setStatus] = useState<ScanStatus | null>(null);
   const [now, setNow] = useState(() => new Date());
   const [open, setOpen] = useState(false);
@@ -99,19 +102,19 @@ export function UpdateStatus() {
     try {
       const res = await triggerHotspotCheck();
       if (res.reason === 'cooldown' && res.nextManualScanAt) {
-        setNote(`刚扫描过，${clock(new Date(res.nextManualScanAt))} 后可以再扫`);
+        setNote(t('update.cooldown', { time: clock(new Date(res.nextManualScanAt)) }));
       } else if (res.reason === 'already_running') {
-        setNote('已经在扫描了');
+        setNote(t('update.alreadyRunning'));
       }
       load();
     } catch (err) {
-      setNote(err instanceof Error && err.message ? err.message : '没能开始扫描');
+      setNote(err instanceof Error && err.message ? err.message : t('update.scanFailed'));
     }
   };
 
   const scanning = Boolean(status?.isScanning);
   // Until the first status arrives, say nothing that could be wrong.
-  const label = !status ? '更新状态' : scanning ? '正在更新' : ago(status.lastScanFinishedAt, now);
+  const label = !status ? t('update.status') : scanning ? t('update.updating') : ago(status.lastScanFinishedAt, now, t);
   const next = nextScheduledScan(now);
 
   return (
@@ -127,31 +130,31 @@ export function UpdateStatus() {
         className="flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
       >
         <RefreshCw className={cn('h-4 w-4', scanning && 'animate-spin')} aria-hidden="true" />
-        <span className="hidden sm:inline tabular-nums">{label}</span>
+        <span className="hidden whitespace-nowrap tabular-nums sm:inline">{label}</span>
       </button>
 
       {open && (
         <div
           role="dialog"
-          aria-label="更新状态"
+          aria-label={t('update.status')}
           className="absolute right-0 top-11 z-50 w-72 rounded-xl border border-[var(--card-border)] bg-[var(--dropdown-bg)] p-4 text-sm shadow-lg"
         >
           <dl className="space-y-1.5 text-[13px]">
             <div className="flex justify-between gap-3">
-              <dt className="text-[var(--text-muted)]">上次更新</dt>
+              <dt className="text-[var(--text-muted)]">{t('update.last')}</dt>
               <dd className="tabular-nums">
-                {status?.lastScanFinishedAt ? clock(new Date(status.lastScanFinishedAt)) : '暂无记录'}
+                {status?.lastScanFinishedAt ? clock(new Date(status.lastScanFinishedAt)) : t('update.none')}
               </dd>
             </div>
             <div className="flex justify-between gap-3">
-              <dt className="text-[var(--text-muted)]">下次自动更新</dt>
+              <dt className="text-[var(--text-muted)]">{t('update.next')}</dt>
               <dd className="tabular-nums">
-                {scanning ? '正在进行' : `约 ${clock(next)}（${minutesBetween(now, next)} 分钟后）`}
+                {scanning ? t('update.inProgress') : t('update.nextAt', { time: clock(next), n: minutesBetween(now, next) })}
               </dd>
             </div>
           </dl>
           <p className="mt-2 text-xs leading-relaxed text-[var(--text-muted)]">
-            白天每 30 分钟、夜间每小时抓取一次全部信源。
+            {t('update.schedule')}
           </p>
 
           <div className="mt-3 flex gap-2">
@@ -163,7 +166,7 @@ export function UpdateStatus() {
               }}
               className="flex-1 rounded-lg border border-[var(--card-border)] px-3 py-1.5 text-[13px] font-medium hover:border-[var(--card-border-hover)]"
             >
-              刷新页面
+              {t('update.refresh')}
             </button>
             {isAdmin && (
               <button
@@ -172,7 +175,7 @@ export function UpdateStatus() {
                 disabled={scanning}
                 className="flex-1 rounded-lg bg-[var(--accent-blue)] px-3 py-1.5 text-[13px] font-medium text-[var(--on-accent)] disabled:opacity-50"
               >
-                {scanning ? '扫描中' : '立即扫描'}
+                {scanning ? t('update.scanning') : t('update.scan')}
               </button>
             )}
           </div>

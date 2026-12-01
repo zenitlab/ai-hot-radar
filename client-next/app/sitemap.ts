@@ -25,12 +25,25 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     '/changelog',
   ];
 
+  // English versions (proxy.ts) of the pages that are indexable in English. Item,
+  // story and digest pages are noindex in English (their text is Chinese), and
+  // /digest only redirects.
+  const EN_ROUTES = routes.filter((r) => r !== '/digest');
+
   const staticEntries: MetadataRoute.Sitemap = routes.map((route) => ({
     url: `${siteUrl}${route}`,
     lastModified: new Date(),
     changeFrequency:
       route === '/digest' || route === '/topics' ? 'daily' : route === '/curated' || route === '/hot' || route === '/hotspot' ? 'hourly' : 'weekly',
     priority: route === '/curated' ? 1 : route === '/digest' ? 0.9 : 0.8,
+    ...(EN_ROUTES.includes(route) ? { alternates: { languages: { 'zh-CN': `${siteUrl}${route}`, en: `${siteUrl}/en${route}` } } } : {}),
+  }));
+  const enEntries: MetadataRoute.Sitemap = EN_ROUTES.map((route) => ({
+    url: `${siteUrl}/en${route}`,
+    lastModified: new Date(),
+    changeFrequency: route === '/curated' || route === '/hot' || route === '/hotspot' ? 'hourly' : 'weekly',
+    priority: 0.5,
+    alternates: { languages: { 'zh-CN': `${siteUrl}${route}`, en: `${siteUrl}/en${route}` } },
   }));
 
   // Each published digest is its own citable URL, so list them individually.
@@ -71,5 +84,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.7,
   }));
 
-  return [...staticEntries, ...digestEntries, ...topicEntries, ...storyEntries, ...itemEntries];
+  const enTopicEntries: MetadataRoute.Sitemap = topics.map(({ slug, lastUpdatedAt }) => ({
+    url: `${siteUrl}/en/topics/${slug}`,
+    lastModified: new Date(lastUpdatedAt),
+    changeFrequency: 'daily',
+    priority: 0.4,
+  }));
+
+  return [...staticEntries, ...digestEntries, ...topicEntries, ...storyEntries, ...itemEntries, ...enEntries, ...enTopicEntries];
 }

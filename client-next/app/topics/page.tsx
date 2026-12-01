@@ -1,10 +1,11 @@
-import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import { TopicIcon } from '@/components/topics/TopicIcon';
 import { FollowButton } from '@/components/follows/FollowButton';
 import { fetchTopicsSSR } from '@/lib/server-api';
-import { ogImages, twitterImages } from '@/lib/og-meta';
+import { metaFor } from '@/lib/page-meta';
+import { getT } from '@/lib/locale-server';
+import { topicCopy, topicGroupCopy } from '@/lib/topics-en';
 import { generateBreadcrumbSchema, safeJsonLd } from '@/lib/structured-data';
 
 /**
@@ -14,42 +15,49 @@ import { generateBreadcrumbSchema, safeJsonLd } from '@/lib/structured-data';
  */
 export const dynamic = 'force-dynamic';
 
-const TITLE = 'AI 主题：公司、模型与技术方向的最新动态';
-const DESCRIPTION = '按公司与模型、技术方向、内容类型浏览 AI 资讯：OpenAI、Anthropic、DeepSeek、Agent、AI 编程、推理部署等主题的最新精选与重要进展。';
-
-export const metadata: Metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  alternates: { canonical: '/topics' },
-  openGraph: { ...ogImages, title: TITLE, description: DESCRIPTION },
-  twitter: { ...twitterImages, title: TITLE, description: DESCRIPTION },
-};
+export const generateMetadata = metaFor('/topics', {
+  zh: {
+    title: 'AI 主题：公司、模型与技术方向的最新动态',
+    description: '按公司与模型、技术方向、内容类型浏览 AI 资讯：OpenAI、Anthropic、DeepSeek、Agent、AI 编程、推理部署等主题的最新精选与重要进展。',
+  },
+  en: {
+    title: 'AI topics: the latest from companies, models and research fields',
+    description: 'Browse AI news by company and model, technical direction and content type: OpenAI, Anthropic, DeepSeek, agents, AI coding, inference and more.',
+  },
+});
 
 export default async function TopicsPage() {
   const data = await fetchTopicsSSR();
-  const groups = (data?.groups ?? []).map((g) => ({ ...g, topics: g.topics.filter((t) => t.count > 0) }));
+  const { locale, tr, lh } = await getT();
+  const groups = (data?.groups ?? []).map((g) => ({
+    ...g,
+    ...topicGroupCopy(g.group, g, locale),
+    topics: g.topics.filter((t) => t.count > 0).map((t) => ({ ...t, ...topicCopy(t.slug, t, locale) })),
+  }));
   const total = groups.reduce((n, g) => n + g.topics.length, 0);
 
   return (
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: safeJsonLd(generateBreadcrumbSchema([{ name: 'AI 主题', path: '/topics' }])) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(generateBreadcrumbSchema([{ name: tr('AI 主题', 'AI topics'), path: lh('/topics') }])) }}
       />
       <article className="px-4 py-6 max-w-4xl mx-auto">
         <header className="mb-6">
-          <h1 className="text-xl sm:text-2xl font-bold text-[var(--text-primary)]">按主题看 AI</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-[var(--text-primary)]">{tr('按主题看 AI', 'AI by topic')}</h1>
           <p className="mt-2 text-sm text-[var(--text-secondary)]">
-            按公司与模型、技术方向、内容类型浏览 {total} 个主题，追踪近 {data?.windowDays ?? 30} 天的精选与重要进展。
-            点「关注」后，在
-            <Link href="/keywords" className="mx-1 font-semibold text-[var(--accent-blue)] hover:underline">我的关注</Link>
-            里看这些主题的最新动态。
+            {tr(
+              `按公司与模型、技术方向、内容类型浏览 ${total} 个主题，追踪近 ${data?.windowDays ?? 30} 天的精选与重要进展。点「关注」后，在`,
+              `${total} topics by company and model, technical direction and content type, with picks from the last ${data?.windowDays ?? 30} days. Follow a topic to see it in`,
+            )}
+            <Link href={lh('/keywords')} className="mx-1 font-semibold text-[var(--accent-blue)] hover:underline">{tr('我的关注', 'Following')}</Link>
+            {tr('里看这些主题的最新动态。', '.')}
           </p>
         </header>
 
         {total === 0 && (
           <p className="rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] p-6 text-sm text-[var(--text-secondary)]">
-            暂时没有可显示的主题，稍后再来看看。
+            {tr('暂时没有可显示的主题，稍后再来看看。', 'No topics to show yet. Check back later.')}
           </p>
         )}
 
@@ -62,14 +70,16 @@ export default async function TopicsPage() {
                 {g.topics.map((t) => (
                   <li key={t.slug} className="relative">
                     <Link
-                      href={`/topics/${t.slug}`}
+                      href={lh(`/topics/${t.slug}`)}
                       className="group flex h-full items-start gap-3 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] p-3.5 pr-24 hover:border-[var(--card-border-hover)] transition-colors"
                     >
                       <TopicIcon slug={t.slug} />
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent-blue)]">{t.name}</span>
-                        <span className="mt-0.5 text-xs text-[var(--text-muted)]">近 {data?.windowDays ?? 30} 天 {t.count} 条</span>
-                        {t.latest && (
+                        <span className="mt-0.5 text-xs text-[var(--text-muted)]">
+                          {tr(`近 ${data?.windowDays ?? 30} 天 ${t.count} 条`, `${t.count} in ${data?.windowDays ?? 30} days`)}
+                        </span>
+                        {t.latest && locale === 'zh' && (
                           <span className="mt-1 text-[13px] leading-snug text-[var(--text-secondary)] line-clamp-2">{t.latest.title}</span>
                         )}
                       </span>

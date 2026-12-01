@@ -7,7 +7,7 @@ import { keywordsApi, entitiesApi } from '../../services/api';
 import { subscribeToKeywords } from '../../services/socket';
 import { relativeTime } from '../../utils/relativeTime';
 import { cn } from '../../lib/utils';
-import { EntityCard, ENTITY_TYPE_LABEL } from './EntityCard';
+import { EntityCard, ENTITY_TYPE_LABEL, ENTITY_TYPE_LABEL_EN } from './EntityCard';
 import { EntityRelationGraph } from './EntityRelationGraph';
 import { TrendChart } from './TrendChart';
 import { Skeleton, SkeletonList } from '../common/Loader';
@@ -15,6 +15,8 @@ import { ItemTitle } from '../common/ItemTitle';
 import { SignInLink } from '../common/SignInLink';
 import type { EntityCardSummary, EntityCardDetail, NewsItem, RelatedData } from '../../services/api';
 import { SourceTag } from '@/components/common/SourceTag';
+import { localSummary } from '@/lib/utils';
+import { useLocale } from '@/providers/LocaleProvider';
 
 interface KeywordsViewProps {
   onToast?: (msg: string, type: 'success' | 'error') => void;
@@ -24,6 +26,7 @@ export function KeywordsView({ onToast }: KeywordsViewProps) {
   const [entities, setEntities] = useState<EntityCardSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<EntityCardDetail | null>(null);
+  const { tr, href } = useLocale();
   const [newKeyword, setNewKeyword] = useState('');
   const isAdmin = useIsAdmin();
   const [isAdding, setIsAdding] = useState(false);
@@ -112,11 +115,11 @@ export function KeywordsView({ onToast }: KeywordsViewProps) {
     try {
       await keywordsApi.create({ text: newKeyword.trim() });
       setNewKeyword('');
-      onToast?.('已关注，正在生成简介和关系', 'success');
+      onToast?.(tr('已关注，正在生成简介和关系', 'Added; writing its profile and relations'), 'success');
       await loadEntities();
       startPolling();
     } catch (err: any) {
-      onToast?.(err.message ?? '添加失败', 'error');
+      onToast?.(err.message ?? tr('添加失败', 'Could not add it'), 'error');
     } finally {
       setIsAdding(false);
     }
@@ -127,11 +130,11 @@ export function KeywordsView({ onToast }: KeywordsViewProps) {
     setRefreshingId(id);
     try {
       await entitiesApi.refresh(id);
-      onToast?.('已重新生成', 'success');
+      onToast?.(tr('已重新生成', 'Regenerated'), 'success');
       await loadEntities();
       if (selectedId === id) loadDetail(id);
     } catch {
-      onToast?.('重新生成失败，稍后再试', 'error');
+      onToast?.(tr('重新生成失败，稍后再试', 'Regeneration failed; try again later'), 'error');
     } finally {
       setRefreshingId(null);
     }
@@ -143,9 +146,9 @@ export function KeywordsView({ onToast }: KeywordsViewProps) {
       await keywordsApi.delete(keywordId);
       setEntities((prev) => prev.filter((en) => en.id !== entityId));
       if (selectedId === entityId) { setSelectedId(null); setDetail(null); }
-      onToast?.('已取消关注', 'success');
+      onToast?.(tr('已取消关注', 'Removed'), 'success');
     } catch {
-      onToast?.('取消关注失败，稍后再试', 'error');
+      onToast?.(tr('取消关注失败，稍后再试', 'Could not remove it; try again later'), 'error');
     }
   };
 
@@ -156,14 +159,14 @@ export function KeywordsView({ onToast }: KeywordsViewProps) {
     <div className="mx-auto grid max-w-[1180px] gap-8 px-4 pb-12 pt-6 sm:px-6 lg:grid-cols-[320px_minmax(0,1fr)] lg:gap-10">
       {/* List. Mobile shows either the list or one entity; desktop shows both. */}
       <div className={cn('min-w-0 lg:sticky lg:top-6 lg:self-start', selectedEntity && 'hidden lg:block')}>
-        <h2 className="text-lg font-bold">站长追踪</h2>
+        <h2 className="text-lg font-bold">{tr('站长追踪', 'Tracked by the editor')}</h2>
         {isAdmin ? (
           <form onSubmit={handleAdd} className="mt-3 flex gap-2">
             <input
               value={newKeyword}
               onChange={(e) => setNewKeyword(e.target.value)}
-              placeholder="公司、模型或产品名，如 Claude"
-              aria-label="要关注的名称"
+              placeholder={tr('公司、模型或产品名，如 Claude', 'A company, model or product, e.g. Claude')}
+              aria-label={tr('要关注的名称', 'Name to track')}
               disabled={isAdding}
               className="min-w-0 flex-1 rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2 text-sm placeholder:text-[var(--text-muted)] focus:border-[var(--border-active)] focus:outline-none"
             />
@@ -173,15 +176,17 @@ export function KeywordsView({ onToast }: KeywordsViewProps) {
               className="flex items-center gap-1 rounded-lg bg-[var(--accent-blue)] px-3 py-2 text-sm font-semibold text-[var(--on-accent)] hover:opacity-90 disabled:opacity-50"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
-              关注
+              {tr('关注', 'Track')}
             </button>
           </form>
         ) : (
           <>
-            <p className="mt-1 text-sm leading-relaxed text-[var(--text-secondary)]">站长持续追踪的公司、模型和产品，点开看简介、关系和最新动态。</p>
+            <p className="mt-1 text-sm leading-relaxed text-[var(--text-secondary)]">
+              {tr('站长持续追踪的公司、模型和产品，点开看简介、关系和最新动态。', 'Companies, models and products the site editor tracks. Open one for its profile, relations and latest news.')}
+            </p>
             {/* Add / refresh / delete are admin-only (server/src/auth/admin.guard.ts); this is the way in. */}
             <div className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-[var(--text-muted)]">
-              <span>站长登录后可以添加、更新和删除。</span>
+              <span>{tr('站长登录后可以添加、更新和删除。', 'The editor can add, update and remove them after signing in.')}</span>
               <SignInLink />
             </div>
           </>
@@ -191,11 +196,11 @@ export function KeywordsView({ onToast }: KeywordsViewProps) {
           {entities.length === 0 ? (
             <p className="py-8 text-sm leading-relaxed text-[var(--text-secondary)]">
               {isAdmin
-                ? '还没有关注任何对象。在上面输入 Claude、OpenAI、Cursor 这类名称，系统会生成简介和关系，并汇总相关资讯。'
-                : '站长还没有添加关注。想看某家公司的动态，可以先去主题页。'}
+                ? tr('还没有关注任何对象。在上面输入 Claude、OpenAI、Cursor 这类名称，系统会生成简介和关系，并汇总相关资讯。', 'Nothing tracked yet. Enter a name like Claude, OpenAI or Cursor above to get a profile, relations and related news.')
+                : tr('站长还没有添加关注。想看某家公司的动态，可以先去主题页。', 'Nothing tracked yet. For a company\'s news, try the topics page.')}
               {!isAdmin && (
-                <Link href="/topics" className="ml-1 font-semibold text-[var(--accent-blue)] hover:underline">
-                  看主题
+                <Link href={href('/topics')} className="ml-1 font-semibold text-[var(--accent-blue)] hover:underline">
+                  {tr('看主题', 'Topics')}
                 </Link>
               )}
             </p>
@@ -224,11 +229,11 @@ export function KeywordsView({ onToast }: KeywordsViewProps) {
             className="-ml-1 mb-3 flex items-center gap-0.5 text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] lg:hidden"
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-            全部关注
+            {tr('全部关注', 'All tracked')}
           </button>
         )}
         {!selectedEntity ? (
-          entities.length > 0 && <p className="pt-12 text-sm text-[var(--text-secondary)]">从左边选一个，查看它的简介、关系和最新资讯。</p>
+          entities.length > 0 && <p className="pt-12 text-sm text-[var(--text-secondary)]">{tr('从左边选一个，查看它的简介、关系和最新资讯。', 'Pick one on the left for its profile, relations and latest news.')}</p>
         ) : loadingDetail ? (
           <div className="space-y-4">
             <Skeleton className="h-6 w-40" />
@@ -245,19 +250,20 @@ export function KeywordsView({ onToast }: KeywordsViewProps) {
 }
 
 // ── Detail panel ──────────────────────────────────────────────────────────────
-const RELATED_GROUPS: { key: 'relatedProducts' | 'relatedCompanies' | 'relatedModels' | 'competesWith'; title: string }[] = [
-  { key: 'relatedCompanies', title: '相关公司' },
-  { key: 'relatedModels', title: '关联模型' },
-  { key: 'relatedProducts', title: '集成产品' },
-  { key: 'competesWith', title: '竞争对手' },
+const RELATED_GROUPS: { key: 'relatedProducts' | 'relatedCompanies' | 'relatedModels' | 'competesWith'; title: string; en: string }[] = [
+  { key: 'relatedCompanies', title: '相关公司', en: 'Companies' },
+  { key: 'relatedModels', title: '关联模型', en: 'Models' },
+  { key: 'relatedProducts', title: '集成产品', en: 'Products' },
+  { key: 'competesWith', title: '竞争对手', en: 'Competitors' },
 ];
 
-const IMPORTANCE: Record<string, { label: string; color: string }> = {
-  urgent: { label: '紧急', color: 'var(--heat-5)' },
-  high: { label: '重要', color: 'var(--heat-4)' },
+const IMPORTANCE: Record<string, { label: string; en: string; color: string }> = {
+  urgent: { label: '紧急', en: 'Urgent', color: 'var(--heat-5)' },
+  high: { label: '重要', en: 'Important', color: 'var(--heat-4)' },
 };
 
 function DetailPanel({ entity, detail }: { entity: EntityCardSummary; detail: EntityCardDetail }) {
+  const { locale, tr, href } = useLocale();
   const [selectedNode, setSelectedNode] = useState<string | null>(null);
   const [nodeNews, setNodeNews] = useState<NewsItem[] | null>(null);
   const [loadingNodeNews, setLoadingNodeNews] = useState(false);
@@ -301,26 +307,26 @@ function DetailPanel({ entity, detail }: { entity: EntityCardSummary; detail: En
       <header>
         <h2 className="text-[22px] font-bold">
           {entity.name}
-          {type && <span className="ml-2 text-[15px] font-normal text-[var(--text-muted)]">{ENTITY_TYPE_LABEL[type] ?? type}</span>}
+          {type && <span className="ml-2 text-[15px] font-normal text-[var(--text-muted)]">{(locale === 'en' ? ENTITY_TYPE_LABEL_EN : ENTITY_TYPE_LABEL)[type] ?? type}</span>}
         </h2>
-        {entity.summary && <p className="mt-2 max-w-[640px] text-[15px] leading-relaxed text-[var(--text-secondary)]">{entity.summary}</p>}
+        {entity.summary && locale === 'zh' && <p lang="zh-CN" className="mt-2 max-w-[640px] text-[15px] leading-relaxed text-[var(--text-secondary)]">{entity.summary}</p>}
         <dl className="mt-4 flex gap-8">
-          <Stat label="今天提及" value={entity.todayMentions} />
-          <Stat label="近 7 天提及" value={totalMentions} />
-          <Stat label="关联产品" value={relData?.relatedProducts?.length ?? 0} />
+          <Stat label={tr('今天提及', 'Mentions today')} value={entity.todayMentions} />
+          <Stat label={tr('近 7 天提及', 'Mentions, 7 days')} value={totalMentions} />
+          <Stat label={tr('关联产品', 'Related products')} value={relData?.relatedProducts?.length ?? 0} />
         </dl>
       </header>
 
       <div className="mt-8 space-y-8">
         <section aria-labelledby="graph">
-          <h3 id="graph" className="mb-2 text-[15px] font-bold">关系</h3>
+          <h3 id="graph" className="mb-2 text-[15px] font-bold">{tr('关系', 'Relations')}</h3>
           <div className="h-80 overflow-hidden rounded-[14px] border border-[var(--card-border)] bg-[var(--card-bg)]">
             <EntityRelationGraph entityName={entity.name} relatedData={relData} selectedNode={selectedNode} onNodeClick={handleNodeClick} />
           </div>
-          <p className="mt-1.5 text-xs text-[var(--text-muted)]">点图里的名称，下面的资讯会换成和它相关的。</p>
+          <p className="mt-1.5 text-xs text-[var(--text-muted)]">{tr('点图里的名称，下面的资讯会换成和它相关的。', 'Click a name in the graph to see news about it below.')}</p>
         </section>
         <section aria-labelledby="trend">
-          <h3 id="trend" className="mb-2 text-[15px] font-bold">近 7 天提及次数</h3>
+          <h3 id="trend" className="mb-2 text-[15px] font-bold">{tr('近 7 天提及次数', 'Mentions over 7 days')}</h3>
           <div className="h-48 rounded-[14px] border border-[var(--card-border)] bg-[var(--card-bg)] p-2">
             <TrendChart data={detail.trend} name={entity.name} />
           </div>
@@ -331,7 +337,7 @@ function DetailPanel({ entity, detail }: { entity: EntityCardSummary; detail: En
         <dl className="mt-8 border-t border-[var(--border-subtle)]">
           {groups.map((g) => (
             <div key={g.key} className="grid gap-x-6 gap-y-1.5 border-b border-[var(--border-subtle)] py-3 sm:grid-cols-[96px_minmax(0,1fr)]">
-              <dt className="text-sm font-semibold">{g.title}</dt>
+              <dt className="text-sm font-semibold">{tr(g.title, g.en)}</dt>
               <dd className="flex flex-wrap gap-1.5">
                 {relData![g.key].map((name) => {
                   const active = selectedNode === name;
@@ -360,7 +366,7 @@ function DetailPanel({ entity, detail }: { entity: EntityCardSummary; detail: En
 
       <section aria-labelledby="news" className="mt-8">
         <h3 id="news" className="flex flex-wrap items-baseline gap-x-3 text-[15px] font-bold">
-          {selectedNode ? `和「${selectedNode}」相关的资讯` : '最新相关资讯'}
+          {selectedNode ? tr(`和「${selectedNode}」相关的资讯`, `News about “${selectedNode}”`) : tr('最新相关资讯', 'Latest related news')}
           {selectedNode && (
             <button
               type="button"
@@ -368,7 +374,7 @@ function DetailPanel({ entity, detail }: { entity: EntityCardSummary; detail: En
               className="inline-flex items-center gap-0.5 text-[13px] font-normal text-[var(--text-muted)] hover:text-[var(--text-primary)]"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
-              回到 {entity.name}
+              {tr('回到', 'Back to')} {entity.name}
             </button>
           )}
         </h3>
@@ -380,15 +386,15 @@ function DetailPanel({ entity, detail }: { entity: EntityCardSummary; detail: En
               const imp = n.importance ? IMPORTANCE[n.importance] : undefined;
               return (
                 <li key={n.id} className="border-b border-[var(--border-subtle)] py-3.5">
-                  <Link href={`/items/${n.id}`} className="text-base font-semibold leading-snug hover:text-[var(--accent-blue)]">
+                  <Link href={href(`/items/${n.id}`)} className="text-base font-semibold leading-snug hover:text-[var(--accent-blue)]">
                     <ItemTitle item={n} />
                   </Link>
-                  {n.summary && <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-[var(--text-secondary)]">{n.summary}</p>}
+                  {localSummary(n, locale) && <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-[var(--text-secondary)]">{localSummary(n, locale)}</p>}
                   <p className="mt-1 flex flex-wrap gap-x-3 text-[13px] text-[var(--text-muted)]">
                     <SourceTag source={n.source} />
-                    <time dateTime={n.publishedAt || n.createdAt}>{relativeTime(n.publishedAt || n.createdAt)}</time>
-                    {imp && <span className="font-medium" style={{ color: imp.color }}>{imp.label}</span>}
-                    {n.qualityScore != null && <span className="tabular-nums">评分 {Math.round(n.qualityScore)}</span>}
+                    <time dateTime={n.publishedAt || n.createdAt}>{relativeTime(n.publishedAt || n.createdAt, locale)}</time>
+                    {imp && <span className="font-medium" style={{ color: imp.color }}>{tr(imp.label, imp.en)}</span>}
+                    {n.qualityScore != null && <span className="tabular-nums">{tr('评分', 'Score')} {Math.round(n.qualityScore)}</span>}
                   </p>
                 </li>
               );
@@ -396,7 +402,9 @@ function DetailPanel({ entity, detail }: { entity: EntityCardSummary; detail: En
           </ul>
         ) : (
           <p className="mt-3 text-sm text-[var(--text-secondary)]">
-            {selectedNode ? `最近没有提到「${selectedNode}」的精选资讯。` : '最近没有提到它的精选资讯，有新报道时会出现在这里。'}
+            {selectedNode
+              ? tr(`最近没有提到「${selectedNode}」的精选资讯。`, `No recent picks mention “${selectedNode}”.`)
+              : tr('最近没有提到它的精选资讯，有新报道时会出现在这里。', 'No recent picks mention it. New reports will show up here.')}
           </p>
         )}
       </section>

@@ -43,6 +43,8 @@ AI Hot Radar 是一个面向 AI 行业从业者的热点雷达。系统白天每
 - 20+ 信息源持续抓取，关键词预过滤跳过非 AI 内容（IT之家 / 36氪 / 财联社等综合源）
 - 两阶段评分：便宜模型预筛 → 完整评分，节省 AI 调用成本
 - 同事件多源去重，按权威性挑主条（OpenAI Blog 优先于 V2EX 转发）
+- 事件归并（`server/src/utils/authority.ts` 的 `resolveClusterKey`）：评分调用顺带返回一个英文事件标识 `eventKey`（如 `anthropic-deny-claude-sabotage`，不额外调用模型），存在 `Hotspot.eventKey`。新条目和近 48 小时的事件比对：标识相同直接归入；标识大体一致且中文标题有一定重合也归入；否则按中文标题（`titleZh`，没有时用原标题）的相似度判断，所以英文和中文报道能合到一起。同一批次里先到的条目开出的事件，后面的条目也能加入。同一家媒体（社区类信源除外）只有标题几乎一样才合并，早报、周报这类汇总不参与合并。阈值在 `server/src/utils/title-cluster.ts`
+- 历史数据重新归并：`cd server && npx ts-node src/regroup-recent-clusters.ts`（默认只预览最近 72 小时，`--apply` 才写库）；加 `--event-keys` 会先给没有事件标识的条目补标识（每次调用 40 条，两天的数据约 7 次调用），再归并
 - 「多源热议」：48 小时内被 2 家以上独立来源报道的事件，按跨源热度排序（每家来源按 24 小时半衰期衰减后相加），标注「新」「上升」
 - 事件详情页 `/story/<key>`：同一事件的全部报道按时间线排列，一手来源单独列出，最早的报道标「首报」，标题几乎一样的近似转述折叠到最早那篇下面；多源事件带一段「事件概览」，由 AI 综合全部报道写成，并分出「已确认 / 尚未确认 / 为什么重要」三组要点（每个事件 1 次调用，来源增加后才重写；每条要点单独过防编造检查，尚未确认的必须写明是谁说的）
 - 热点榜 `/hot`：过去 48 小时热度前 10 的事件，带 6 小时涨跌（`changePct`）和「爆」（6 小时内热度涨 50% 以上）「新」（首报 6 小时内）「发酵中」标记，前 3 名展开事件概览
@@ -70,9 +72,20 @@ AI Hot Radar 是一个面向 AI 行业从业者的热点雷达。系统白天每
 
 生成时间：08:05 生成当天这期（定时任务挂在 `DigestService.scheduledDigest` 上，`digestSchedule.test.ts` 会检查它没有挂错方法）。模型调用走 `AiService`，和扫描共用同一个排队与 429 重试。模型失败时先用规则拼一份兜底日报（只收已有中文标题的条目，标记 `fallback: true`），08:35 和 09:35 各自动重试一次。
 
-### 标题中 / 原切换
+### 中 / EN 界面语言
 
-顶栏右上角的「中 / 原」切换资讯标题显示中文翻译还是信源原文，选择存在读者浏览器里（`aihot-title-mode`），页面加载前由 `app/layout.tsx` 的内联脚本恢复，不闪烁。实现：`components/common/ItemTitle.tsx` 同时输出两种标题，`globals.css` 按 `<html data-title-mode>` 显示其一。不需要额外模型调用。
+顶栏右上角的「中 / EN」切换界面语言，做法和 agihunt.info 一样：中文在原网址（`/hot`），英文在 `/en` 前缀下（`/en/hot`），两个版本用 `hreflang` 互相指向。
+
+- `client-next/proxy.ts`：把 `/en/...` 改写到同一个路由并带上 `x-aihot-locale: en` 请求头，页面不用复制一份；选过英文会记在 `aihot-lang` cookie 里，之后点到不带前缀的链接也会跳回英文；「中」链接带 `?lang=zh` 清掉它。爬虫不带 cookie，永远看到网址本身的语言。API、静态文件、`skill.md`、`llms.txt`、百度验证文件不经过它
+- 文案：导航、按钮等通用文字在 `client-next/lib/i18n.ts` 的词典里；页面里的一次性文字用 `tr('中文', 'English')` 写在旁边。服务端组件用 `getT()`（`lib/locale-server.ts`），客户端组件用 `useLocale()`（`providers/LocaleProvider.tsx`），站内链接用 `href()` / `lh()` 加前缀；页面元数据用 `lib/page-meta.ts` 的 `metaFor`，自动带上对应语言的 canonical 和 hreflang
+- 英文标题和摘要：`server/src/hotspots/translate-en.job.ts` 每小时 25、55 分把最近 72 小时缺英文的主条目攒起来，一次调用写 20 条（`TRANSLATE_EN_PER_RUN`，默认 20，设 0 关闭；新内容一天约 4–5 次调用）。原标题已是英文的不翻，只写摘要。结果过英文版防编造检查（`writing-rules.ts` 的 `unsupportedTermsEn` / `unsupportedYears` / `groundSummaryEn`）：原文没有的版本号、数字、产品型号和年份会被拦下，不合格就不显示。字段是 `Hotspot.titleEn`、`Hotspot.summaryEn`
+- 页面怎么显示：英文页标题用 `titleEn`（没有就用原标题），摘要用 `summaryEn`（没有就不显示）；事件概览、推荐理由和日报只有中文，英文页上标明「in Chinese」或收进折叠区。主题的英文名在 `client-next/lib/topics-en.ts`，新增主题时补一行
+- 收录：英文资讯页和事件页有英文摘要后才可收录，日报英文页不收录；精选、热点榜、主题、关于等页面两种语言都可收录
+- 事件合并后的旧地址：`ClusterAlias` 表记下「旧事件编号 → 新编号」（归并脚本写入），`/story/旧编号` 永久跳转到合并后的事件页，已收录的链接不会 404
+
+### 标题显示
+
+每条资讯同时带中文标题和英文标题（`components/common/ItemTitle.tsx`），中文页显示中文，英文页（`<html data-title-mode="en">`）显示英文，由 `globals.css` 决定，服务端渲染也不闪烁。原来顶栏的「中 / 原」标题切换已去掉：英文信源的原标题在英文界面里就是原样显示。
 
 ### 中文翻译补齐
 
@@ -161,7 +174,9 @@ cd client-next && pnpm run dev   # http://localhost:3000
 ```
 ai-hot-radar/
 ├── client-next/         # Next.js 前端（App Router）
-│   └── src/components/
+│   ├── proxy.ts         # /en 英文路由与语言 cookie
+│   ├── lib/i18n.ts      # 词典与语言工具
+│   └── components/
 │       ├── curated/     # 精选
 │       ├── hotspot/     # 热点雷达
 │       ├── digest/      # AI 日报

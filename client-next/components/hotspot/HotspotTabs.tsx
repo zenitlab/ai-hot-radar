@@ -3,16 +3,17 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import type { HotspotTab } from '../../types';
+import { useLocale } from '@/providers/LocaleProvider';
 
-const TABS: { value: HotspotTab; label: string }[] = [
-  { value: 'all', label: '全部' },
-  { value: 'domestic', label: '国内' },
-  { value: 'international', label: '国外' },
-  { value: 'community', label: '社区' },
-  { value: 'model', label: '模型' },
-  { value: 'product', label: '产品' },
-  { value: 'industry', label: '行业' },
-  { value: 'research', label: '论文' },
+const TABS: { value: HotspotTab; label: string; en: string }[] = [
+  { value: 'all', label: '全部', en: 'All' },
+  { value: 'domestic', label: '国内', en: 'China' },
+  { value: 'international', label: '国外', en: 'Global' },
+  { value: 'community', label: '社区', en: 'Community' },
+  { value: 'model', label: '模型', en: 'Models' },
+  { value: 'product', label: '产品', en: 'Products' },
+  { value: 'industry', label: '行业', en: 'Industry' },
+  { value: 'research', label: '论文', en: 'Papers' },
 ];
 
 interface HotspotTabsProps {
@@ -21,6 +22,7 @@ interface HotspotTabsProps {
 }
 
 export function HotspotTabs({ activeTab, onChange }: HotspotTabsProps) {
+  const { tr } = useLocale();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [canScrollRight, setCanScrollRight] = useState(false);
 
@@ -64,7 +66,7 @@ export function HotspotTabs({ activeTab, onChange }: HotspotTabsProps) {
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--tab-hover-bg)]',
             )}
           >
-            {tab.label}
+            {tr(tab.label, tab.en)}
           </button>
         ))}
       </div>
@@ -75,7 +77,7 @@ export function HotspotTabs({ activeTab, onChange }: HotspotTabsProps) {
           <button
             type="button"
             onClick={handleScrollRight}
-            aria-label="向右滚动查看更多"
+            aria-label={tr('向右滚动查看更多', 'Scroll for more')}
             className="absolute top-1/2 -translate-y-1/2 right-0 z-10 w-6 h-6 rounded-full flex items-center justify-center bg-[var(--card-bg)] border border-[var(--card-border-hover)] text-[var(--text-secondary)] hover:text-[var(--accent-blue)] dark:hover:text-blue-400 shadow-sm transition-colors"
           >
             <ChevronRight className="w-3.5 h-3.5" />

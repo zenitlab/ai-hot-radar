@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Search, X } from 'lucide-react';
 import { curatedApi } from '../../services/api';
-import { CATEGORY_LABEL } from '../../lib/categories';
+import { categoryLabel } from '../../lib/categories';
 import { sourceCountColor } from '../../lib/heat';
 import { CURATED_PAGE_SIZE } from '../../lib/curated';
 import { HotspotTabs } from '../hotspot/HotspotTabs';
@@ -12,8 +12,13 @@ import { SkeletonList } from '../common/Loader';
 import type { Hotspot, HotspotTab } from '../../types';
 import { ItemTitle } from '@/components/common/ItemTitle';
 import { SourceTag } from '@/components/common/SourceTag';
+import { localSummary } from '@/lib/utils';
+import { useLocale } from '@/providers/LocaleProvider';
+import type { Locale } from '@/lib/i18n';
 
 const WEEK = '日一二三四五六';
+const WEEK_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTH_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 const when = (h: Hotspot) => h.publishedAt || h.createdAt;
 
@@ -23,12 +28,16 @@ const bjDay = (iso: string) => new Date(new Date(iso).getTime() + 8 * 3600_000).
 const bjTime = (iso: string) =>
   new Date(iso).toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hour12: false });
 
-function dayHeading(day: string, today: string) {
+function dayHeading(day: string, today: string, locale: Locale) {
   const [y, m, d] = day.split('-').map(Number);
-  const weekday = WEEK[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
   const yesterday = bjDay(new Date(new Date(`${today}T12:00:00+08:00`).getTime() - 86_400_000).toISOString());
+  if (locale === 'en') {
+    const rel = day === today ? 'Today' : day === yesterday ? 'Yesterday' : '';
+    return { label: `${WEEK_EN[dow]}, ${MONTH_EN[m - 1]} ${d}`, rel };
+  }
   const rel = day === today ? '今天' : day === yesterday ? '昨天' : '';
-  return { label: `${m}月${d}日 星期${weekday}`, rel };
+  return { label: `${m}月${d}日 星期${WEEK[dow]}`, rel };
 }
 
 /** Consecutive runs of items from the same Beijing day, in list order. */
@@ -44,9 +53,10 @@ function groupByDay(items: Hotspot[]) {
 }
 
 function FeedItem({ item }: { item: Hotspot }) {
+  const { locale, tr, href } = useLocale();
   const n = item.sourceCount ?? 1;
   const tick = sourceCountColor(n);
-  const category = item.category ? CATEGORY_LABEL[item.category] : null;
+  const category = categoryLabel(item.category, locale);
   return (
     <li className="grid grid-cols-[40px_4px_minmax(0,1fr)] gap-x-3 border-b border-[var(--border-subtle)] py-4 sm:grid-cols-[44px_4px_minmax(0,1fr)]">
       <time dateTime={when(item)} className="pt-0.5 text-[13px] text-[var(--text-muted)]">
@@ -55,27 +65,28 @@ function FeedItem({ item }: { item: Hotspot }) {
       <span
         className="min-h-6 w-1 rounded-full"
         style={{ background: tick ?? 'transparent' }}
-        title={n > 1 ? `${n} 家来源报道了这件事` : undefined}
+        title={n > 1 ? tr(`${n} 家来源报道了这件事`, `${n} sources covered this`) : undefined}
         aria-hidden="true"
       />
       <article className="min-w-0">
         <h3 className="text-base font-semibold leading-normal sm:text-[17px]">
-          <Link href={`/items/${item.id}`} className="hover:text-[var(--accent-blue)]">
+          <Link href={href(`/items/${item.id}`)} className="hover:text-[var(--accent-blue)]">
             <ItemTitle item={item} />
           </Link>
         </h3>
-        {item.summary && (
-          <p className="mt-1 text-sm leading-relaxed text-[var(--text-secondary)] line-clamp-2">{item.summary}</p>
+        {/* English pages show the English summary when one has been written, else none. */}
+        {localSummary(item, locale) && (
+          <p className="mt-1 text-sm leading-relaxed text-[var(--text-secondary)] line-clamp-2">{localSummary(item, locale)}</p>
         )}
         <p className="mt-1.5 flex flex-wrap gap-x-3 text-[13px] text-[var(--text-muted)]">
           <SourceTag source={item.source} />
           {n > 1 && item.clusterKey && (
-            <Link href={`/story/${item.clusterKey}`} className="font-medium hover:underline" style={{ color: tick ?? undefined }}>
-              {n} 家来源
+            <Link href={href(`/story/${item.clusterKey}`)} className="font-medium hover:underline" style={{ color: tick ?? undefined }}>
+              {tr(`${n} 家来源`, `${n} sources`)}
             </Link>
           )}
           {category && <span>{category}</span>}
-          {item.qualityScore != null && <span>评分 {Math.round(item.qualityScore)}</span>}
+          {item.qualityScore != null && <span>{tr('评分', 'Score')} {Math.round(item.qualityScore)}</span>}
         </p>
       </article>
     </li>
@@ -105,6 +116,7 @@ export function CuratedView({
   top?: React.ReactNode;
   rail?: React.ReactNode;
 }) {
+  const { locale, tr, href } = useLocale();
   const [activeTab, setActiveTab] = useState<HotspotTab>('all');
   const [searchInput, setSearchInput] = useState('');
   const [appliedSearch, setAppliedSearch] = useState('');
@@ -174,12 +186,14 @@ export function CuratedView({
   return (
     <div className="mx-auto grid max-w-[1180px] gap-10 px-4 pb-12 pt-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:pt-8">
       <div className="min-w-0">
-        <h1 className="sr-only">AI 精选资讯：今日 AI 热点与大模型动态</h1>
+        <h1 className="sr-only">{tr('AI 精选资讯：今日 AI 热点与大模型动态', "AI picks: today's AI news and model releases")}</h1>
         {top}
 
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 className="text-lg font-bold sm:text-xl">精选</h2>
-          <p className="text-[13px] text-[var(--text-muted)]">最近 7 天按评分筛出的 {total} 条，按时间排列</p>
+          <h2 className="text-lg font-bold sm:text-xl">{tr('精选', 'Picks')}</h2>
+          <p className="text-[13px] text-[var(--text-muted)]">
+            {tr(`最近 7 天按评分筛出的 ${total} 条，按时间排列`, `${total} items picked by score in the last 7 days, newest first`)}
+          </p>
         </div>
 
         <div className="mb-2 flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-3">
@@ -198,16 +212,16 @@ export function CuratedView({
             <input
               ref={searchRef}
               type="search"
-              aria-label="搜索精选"
+              aria-label={tr('搜索精选', 'Search picks')}
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="搜索标题和摘要"
+              placeholder={tr('搜索标题和摘要', 'Search titles and summaries')}
               className="w-full rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] py-1.5 pl-8 pr-7 text-sm placeholder:text-[var(--text-muted)] focus:border-[var(--border-active)] focus:outline-none lg:w-52"
             />
             {searchInput && (
               <button
                 type="button"
-                aria-label="清空搜索"
+                aria-label={tr('清空搜索', 'Clear search')}
                 onClick={clearSearch}
                 className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               >
@@ -219,7 +233,7 @@ export function CuratedView({
 
         {appliedSearch && !loading && (
           <p className="mb-2 text-[13px] text-[var(--text-muted)]">
-            包含「{appliedSearch}」的精选共 {total} 条
+            {tr(`包含「${appliedSearch}」的精选共 ${total} 条`, `${total} picks match “${appliedSearch}”`)}
           </p>
         )}
 
@@ -229,27 +243,27 @@ export function CuratedView({
           <div className="border-y border-[var(--border-subtle)] py-10 text-center text-sm text-[var(--text-secondary)]">
             {appliedSearch ? (
               <>
-                最近 7 天没有包含「{appliedSearch}」的精选。
+                {tr(`最近 7 天没有包含「${appliedSearch}」的精选。`, `No picks in the last 7 days match “${appliedSearch}”.`)}
                 <button type="button" onClick={clearSearch} className="ml-1 font-semibold text-[var(--accent-blue)] hover:underline">
-                  清空搜索
+                  {tr('清空搜索', 'Clear search')}
                 </button>
               </>
             ) : activeTab !== 'all' ? (
               <>
-                这个分类最近 7 天没有精选。
+                {tr('这个分类最近 7 天没有精选。', 'No picks in this category in the last 7 days.')}
                 <button
                   type="button"
                   onClick={() => changeFilter(() => setActiveTab('all'))}
                   className="ml-1 font-semibold text-[var(--accent-blue)] hover:underline"
                 >
-                  看全部
+                  {tr('看全部', 'Show all')}
                 </button>
               </>
             ) : (
               <>
-                最近 7 天还没有精选内容，可以先看
-                <Link href="/hotspot" className="mx-1 font-semibold text-[var(--accent-blue)] hover:underline">
-                  全部动态
+                {tr('最近 7 天还没有精选内容，可以先看', 'No picks in the last 7 days yet. Try')}
+                <Link href={href('/hotspot')} className="mx-1 font-semibold text-[var(--accent-blue)] hover:underline">
+                  {tr('全部动态', 'All news')}
                 </Link>
               </>
             )}
@@ -257,7 +271,7 @@ export function CuratedView({
         ) : (
           <>
             {groups.map((g) => {
-              const { label, rel } = dayHeading(g.day, today);
+              const { label, rel } = dayHeading(g.day, today, locale);
               return (
                 <section key={g.day} aria-label={label} className="mt-6 first:mt-2">
                   <h3 className="flex items-baseline gap-2 text-[15px] font-bold text-[var(--text-secondary)]">
@@ -279,7 +293,7 @@ export function CuratedView({
                 disabled={loadingMore}
                 className="mt-6 w-full rounded-lg border border-[var(--card-border)] bg-[var(--card-bg)] py-2.5 text-sm font-medium hover:border-[var(--card-border-hover)] disabled:opacity-60"
               >
-                {loadingMore ? '加载中' : `加载更多（还有 ${total - items.length} 条）`}
+                {loadingMore ? tr('加载中', 'Loading') : tr(`加载更多（还有 ${total - items.length} 条）`, `Load more (${total - items.length} left)`)}
               </button>
             )}
           </>

@@ -41,6 +41,10 @@ export interface Hotspot {
   summary?: string;
   /** 中文标题：点出主体；没有时回退到 title（见 lib/utils 的 displayTitle） */
   titleZh?: string | null;
+  /** English title for the English site (only for non-English originals). */
+  titleEn?: string | null;
+  /** English summary for the English site. */
+  summaryEn?: string | null;
   /** 推荐理由：读者能据此了解或做什么 */
   recommendReason?: string | null;
   // New scoring fields

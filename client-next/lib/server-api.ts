@@ -199,7 +199,7 @@ export interface TopicsResponse {
 
 export type TopicItem = Pick<
   Hotspot,
-  'id' | 'title' | 'titleZh' | 'summary' | 'recommendReason' | 'tags' | 'category' | 'source' | 'sourceTier' | 'authorName' | 'qualityScore' | 'url' | 'publishedAt' | 'createdAt'
+  'id' | 'title' | 'titleZh' | 'titleEn' | 'summary' | 'summaryEn' | 'recommendReason' | 'tags' | 'category' | 'source' | 'sourceTier' | 'authorName' | 'qualityScore' | 'url' | 'publishedAt' | 'createdAt'
 > & { clusterKey: string | null; otherSources: string[]; otherSourceCount: number };
 
 /** Shape of `GET /api/topics/:slug`. */
@@ -207,7 +207,7 @@ export interface TopicResponse {
   topic: { slug: string; name: string; group: TopicGroup; description: string };
   windowDays: number;
   count: number;
-  focus: Array<{ id: string; title: string; sourceCount: number; clusterKey: string | null }>;
+  focus: Array<{ id: string; title: string; titleEn?: string; sourceCount: number; clusterKey: string | null }>;
   items: TopicItem[];
   pagination: { page: number; totalPages: number; pageSize: number };
   related: Array<{ slug: string; name: string }>;
@@ -267,10 +267,10 @@ export interface ItemDetailResponse {
   story: {
     clusterKey: string;
     sourceCount: number;
-    others: Array<{ id: string; title: string; titleZh?: string | null; url: string; source: string; publishedAt: string | null; createdAt: string }>;
+    others: Array<{ id: string; title: string; titleZh?: string | null; titleEn?: string | null; url: string; source: string; publishedAt: string | null; createdAt: string }>;
   } | null;
   digestDate: string | null;
-  related: Array<{ id: string; title: string; titleZh?: string | null; source: string; qualityScore: number | null }>;
+  related: Array<{ id: string; title: string; titleZh?: string | null; titleEn?: string | null; source: string; qualityScore: number | null }>;
 }
 
 /** Item page data. `null` when missing or the backend is down. */

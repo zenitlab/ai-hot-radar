@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { ogImages, twitterImages } from '@/lib/og-meta';
+import { getT } from '@/lib/locale-server';
 import { notFound } from 'next/navigation';
 
 import { DigestView } from '@/components/digest/DigestView';
@@ -33,9 +34,10 @@ export async function generateMetadata({
   params: Promise<{ date: string }>;
 }): Promise<Metadata> {
   const { date } = await params;
+  const { locale, tr, lh } = await getT();
 
   if (!isValidDate(date)) {
-    return { title: '日报不存在' };
+    return { title: tr('日报不存在', 'Digest not found') };
   }
 
   const record = await fetchDigestSSR(date);
@@ -44,17 +46,20 @@ export async function generateMetadata({
   // Per-day title and description give each date a distinct snippet in search
   // and AI results, instead of every day sharing the generic /digest metadata.
   const [y, m, d] = date.split('-').map(Number);
-  const title = `AI 日报（${y}年${m}月${d}日）：今日 AI 新闻与人工智能最新消息`;
-  const description = summary
+  const title = tr(`AI 日报（${y}年${m}月${d}日）：今日 AI 新闻与人工智能最新消息`, `AI Daily, ${date}: the day in AI news`);
+  const description = locale === 'zh' && summary
     ? summary.slice(0, 160)
-    : `${date} 的 AI 资讯日报，涵盖国内外动态、模型情报、产品发布、社区讨论与论文研究。`;
+    : tr(`${date} 的 AI 资讯日报，涵盖国内外动态、模型情报、产品发布、社区讨论与论文研究。`,
+      `The AI digest for ${date}: news from China and abroad, models, products, community and papers. Written in Chinese.`);
 
   return {
     title,
     description,
     openGraph: { ...ogImages, title, description, type: 'article' },
     twitter: { ...twitterImages, title, description },
-    alternates: { canonical: `/digest/${date}` },
+    alternates: { canonical: lh(`/digest/${date}`), languages: { 'zh-CN': `/digest/${date}`, en: `/en/digest/${date}` } },
+    // The digest text is Chinese; only the Chinese URL is indexed.
+    ...(locale === 'en' ? { robots: { index: false, follow: true } } : {}),
   };
 }
 
