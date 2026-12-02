@@ -177,6 +177,8 @@ export interface DigestData {
 export interface DailyDigest {
   date: string;
   data: DigestData;
+  /** English edition (/en/digest); null until it has been translated. Only recent issues get one. */
+  dataEn?: DigestData | null;
   createdAt?: string;
 }
 

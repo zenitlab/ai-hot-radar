@@ -1,6 +1,7 @@
 import { Controller, Get, Query, Res, Header } from '@nestjs/common';
 import { AgentService } from './agent.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { freshDigestEn } from '../utils/digest-en';
 
 @Controller()
 export class AgentController {
@@ -39,7 +40,10 @@ export class AgentController {
   async getDigest(@Query('date') date?: string) {
     const targetDate = date || this.getTodayBeijing();
     const digest = await this.prisma.dailyDigest.findUnique({ where: { date: targetDate } });
-    return digest ? { date: digest.date, data: JSON.parse(digest.data) } : null;
+    if (!digest) return null;
+    const data = JSON.parse(digest.data);
+    // English edition (recent issues only); null until translated.
+    return { date: digest.date, data, dataEn: freshDigestEn(digest.dataEn, data) };
   }
 
   // ===== RSS Feeds =====

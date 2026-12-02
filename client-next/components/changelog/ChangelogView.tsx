@@ -25,6 +25,25 @@ interface ChangelogEntry {
 
 const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-02",
+    version: "v0.24.0",
+    tag: "feature",
+    title: "AI 日报有了英文版",
+    items: [
+      "切到英文界面后，日报也是英文的：当日总结、重点事件、为什么重要、各板块和快讯都有英文",
+      "每天早上的日报生成后，大约一小时内会有英文版；12 月 1 日起的日报有英文版，更早的日报在英文界面仍显示中文原文，并会注明",
+      "首页右侧的日报卡片在英文界面也会显示当天总结和重点事件",
+    ],
+    en: {
+      title: "The AI Daily in English",
+      items: [
+        "On the English site the daily digest is now in English: the day's summary, top stories, why they matter, every section and the briefs",
+        "Each morning's digest gets its English edition within about an hour. Issues from December 1 onward are in English; older ones still show the Chinese original, labelled as such",
+        "The digest card on the English homepage now shows the day's summary and top stories",
+      ],
+    },
+  },
+  {
     date: "2026-11-30",
     version: "v0.23.0",
     tag: "feature",

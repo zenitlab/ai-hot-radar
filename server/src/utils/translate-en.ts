@@ -1,5 +1,6 @@
 import {
   ANTI_HALLUCINATION_RULES,
+  CHINESE_NAMES_EN,
   UNTRUSTED_NOTE,
   groundSummaryEn,
   isEnglishText,
@@ -65,7 +66,7 @@ export function buildTranslateEnMessages(items: TranslateEnItem[]): Array<{ role
 ${UNTRUSTED_NOTE}
 
 Only write the fields listed under "Write" for that item:
-- titleEn: a faithful English headline for the original title. Name the company, product or model it is about. Keep product, model and project names exactly as the source writes them. Use the common English name of a Chinese company only when you are sure of it (腾讯 → Tencent, 月之暗面 → Moonshot AI); otherwise transliterate. Sentence case (capitalize only the first word and names), under 110 characters, no clickbait, no quotes around it. A guide, analysis or review stays a guide, analysis or review, never "launches".
+- titleEn: a faithful English headline for the original title. Name the company, product or model it is about. Keep product, model and project names exactly as the source writes them. ${CHINESE_NAMES_EN} Sentence case (capitalize only the first word and names), under 110 characters, no clickbait, no quotes around it. A guide, analysis or review stays a guide, analysis or review, never "launches".
 - summaryEn: 1-2 plain English sentences from the article. The first sentence says who did what and the key result. Only facts the article states: no reactions, significance or follow-ups it doesn't mention, no years it doesn't state, no product names or numbers it doesn't contain. Don't start with "The article" or "This report".
 
 ${ANTI_HALLUCINATION_RULES}

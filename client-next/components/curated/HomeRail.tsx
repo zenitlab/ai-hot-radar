@@ -5,6 +5,7 @@ import { BRAND_ICONS } from '@/lib/brandIcons';
 import { getT } from '@/lib/locale-server';
 import type { Locale, Pick2 } from '@/lib/i18n';
 import { topicCopy } from '@/lib/topics-en';
+import { digestFor } from '@/lib/utils';
 
 const MONTH_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 type L = { tr: Pick2; lh: (p: string) => string; locale: Locale };
@@ -13,19 +14,20 @@ const shortName = (name: string) => name.split(' / ')[0];
 
 function DigestCard({ digest, today, tr, lh, locale }: { digest: DailyDigest; today: string } & L) {
   const [, m, d] = digest.date.split('-').map(Number);
-  const items = digest.data.highlights ?? [];
-  const count = digest.data.itemCount;
+  // English shows the English edition; without one, just the heading and the link.
+  const { data, inChinese } = digestFor(digest, locale);
+  const items = inChinese ? [] : data?.highlights ?? [];
+  const count = data?.itemCount;
   return (
     <section aria-labelledby="rail-digest" className="rounded-[14px] border border-[var(--card-border)] bg-[var(--card-bg)] p-5">
       <h2 id="rail-digest" className="text-base font-bold">
         {digest.date === today ? tr('今日日报', "Today's digest") : tr(`${m}月${d}日日报`, `Digest, ${MONTH_EN[m - 1]} ${d}`)}
       </h2>
-      {tr(null, <p className="mt-0.5 text-xs text-[var(--text-muted)]">The digest is written in Chinese.</p>)}
-      {/* The digest is Chinese only: English shows just the heading and the link. */}
-      {locale === 'zh' && digest.data.summary && (
-        <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-muted)] line-clamp-2">{digest.data.summary}</p>
+      {inChinese && <p className="mt-0.5 text-xs text-[var(--text-muted)]">The digest is written in Chinese.</p>}
+      {!inChinese && data?.summary && (
+        <p className="mt-1 text-[13px] leading-relaxed text-[var(--text-muted)] line-clamp-2">{data.summary}</p>
       )}
-      {locale === 'zh' && items.length > 0 && (
+      {items.length > 0 && (
         <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-snug marker:text-[var(--text-muted)]">
           {items.slice(0, 4).map((h) => (
             <li key={h.url}>
@@ -37,7 +39,9 @@ function DigestCard({ digest, today, tr, lh, locale }: { digest: DailyDigest; to
         </ol>
       )}
       <Link href={lh(`/digest/${digest.date}`)} className="mt-3 inline-block text-sm font-semibold text-[var(--accent-blue)] hover:underline">
-        {count ? tr(`读日报，共 ${count} 条`, `Read the digest (${count} items, in Chinese)`) : tr('读日报', 'Read the digest (in Chinese)')}
+        {inChinese
+          ? count ? `Read the digest (${count} items, in Chinese)` : 'Read the digest (in Chinese)'
+          : count ? tr(`读日报，共 ${count} 条`, `Read the digest (${count} items)`) : tr('读日报', 'Read the digest')}
       </Link>
     </section>
   );

@@ -76,11 +76,12 @@ export function generateWebSiteSchema(): JsonLd {
  * @param date - 日报日期 YYYY-MM-DD
  * @param sections - 日报各板块内容摘要
  */
-export function generateDigestSchema(date: string, sections: string[]) {
+export function generateDigestSchema(date: string, sections: string[], locale: 'zh' | 'en' = 'zh') {
+  const en = locale === 'en';
   return {
     '@context': 'https://schema.org',
     '@type': 'Article',
-    headline: `AI 日报 ${date}`,
+    headline: en ? `AI Daily ${date}` : `AI 日报 ${date}`,
     datePublished: `${date}T08:00:00+08:00`,
     dateModified: `${date}T08:00:00+08:00`,
     author: {
@@ -97,10 +98,12 @@ export function generateDigestSchema(date: string, sections: string[]) {
         url: `${SITE_URL}/opengraph-image`,
       },
     },
-    description: `每日 AI 行业动态精选：${sections.slice(0, 3).join('、')}等 ${sections.length} 个板块`,
+    description: en
+      ? `The day in AI: ${sections.slice(0, 3).join(', ')} and more (${sections.length} sections)`
+      : `每日 AI 行业动态精选：${sections.slice(0, 3).join('、')}等 ${sections.length} 个板块`,
     articleSection: sections,
-    inLanguage: 'zh-CN',
-    url: `${SITE_URL}/digest/${date}`,
+    inLanguage: en ? 'en' : 'zh-CN',
+    url: `${SITE_URL}${en ? '/en' : ''}/digest/${date}`,
   };
 }
 

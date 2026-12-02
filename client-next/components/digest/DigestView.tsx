@@ -11,7 +11,7 @@ import { digestJobs } from '../../services/digestJobs';
 import { getSourceLabel } from '../../lib/sourceMeta';
 import { BackToTopFor } from '../common/BackToTop';
 import { Skeleton, SkeletonList } from '../common/Loader';
-import { cn } from '../../lib/utils';
+import { cn, digestFor, digestSummaryFor } from '../../lib/utils';
 import type {
   DailyDigest,
   DigestBrief,
@@ -123,6 +123,12 @@ const CHANGE_COLOR: Record<string, string> = {
   涨价: 'text-[var(--accent-red)] border-current',
   性能提升: 'text-[var(--accent-cyan)] border-current',
   更新: 'text-[var(--accent-amber)] border-current',
+  // English edition labels (server/src/utils/digest-en.ts CHANGE_EN).
+  'New release': 'text-[var(--accent-blue)] border-current',
+  'Price cut': 'text-[var(--accent-emerald)] border-current',
+  'Price rise': 'text-[var(--accent-red)] border-current',
+  'Performance gain': 'text-[var(--accent-cyan)] border-current',
+  Update: 'text-[var(--accent-amber)] border-current',
 };
 
 // ── Section wrapper ───────────────────────────────────────────────────────────
@@ -336,9 +342,15 @@ export function DigestView({
 }: {
   date?: string;
   initialDigest?: DailyDigest | null;
-  initialRecent?: { date: string; summary?: string }[];
+  initialRecent?: { date: string; summary?: string; summaryEn?: string }[];
 } = {}) {
   const isAdmin = useIsAdmin();
+  const { tr, locale, href } = useLocale();
+  /** The date list's one-liner for a digest, in this page's language ('' when English has none). */
+  const listSummary = (d: DailyDigest): string => {
+    const { data, inChinese } = digestFor(d, locale);
+    return inChinese ? '' : data?.summary ?? '';
+  };
   const today = getBeijingToday();
   const allDates = lastThreeMonths();
 
@@ -348,7 +360,7 @@ export function DigestView({
   // Map: date → one-line summary (empty string if no digest)
   const [dateMap, setDateMap] = useState<Map<string, string>>(() => {
     const m = new Map<string, string>();
-    for (const d of initialRecent) m.set(d.date, d.summary ?? '');
+    for (const d of initialRecent) m.set(d.date, digestSummaryFor(d, locale));
     return m;
   });
   // Server already rendered this date's digest — skip the loading state.
@@ -366,7 +378,6 @@ export function DigestView({
   const selectedRef = useRef<HTMLAnchorElement>(null);
   const rightColRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
-  const { tr, locale, href } = useLocale();
 
   // Month open/closed overrides. By default the current month and the month
   // containing the selected date are open; every other month is collapsed.
@@ -392,9 +403,9 @@ export function DigestView({
     if (initialRecent.length > 0) return;
     digestApi
       .getRecent()
-      .then((list: { date: string; summary?: string }[]) => {
+      .then((list: { date: string; summary?: string; summaryEn?: string }[]) => {
         const m = new Map<string, string>();
-        for (const d of list) m.set(d.date, d.summary ?? '');
+        for (const d of list) m.set(d.date, digestSummaryFor(d, locale));
         setDateMap(m);
       })
       .catch(() => {});
@@ -448,7 +459,7 @@ export function DigestView({
       if (d) {
         setDigest(d);
         if (d.data?.summary !== undefined) {
-          setDateMap((prev) => new Map(prev).set(selectedDate, d.data.summary ?? ''));
+          setDateMap((prev) => new Map(prev).set(selectedDate, listSummary(d)));
         }
       }
     }).catch(() => {});
@@ -465,7 +476,7 @@ export function DigestView({
         // Only update view if the user is still looking at this date
         if (selectedDate === targetDate) setDigest(d);
         if (d?.data?.summary !== undefined) {
-          setDateMap((prev) => new Map(prev).set(targetDate, d!.data.summary ?? ''));
+          setDateMap((prev) => new Map(prev).set(targetDate, listSummary(d!)));
         }
       } catch {}
     });
@@ -481,7 +492,8 @@ export function DigestView({
     groups[groups.length - 1].dates.push(date);
   }
 
-  const data = digest?.data;
+  // English pages show the English edition when there is one, else the Chinese digest labelled as such.
+  const { data, inChinese } = digestFor(digest, locale);
   const hasContent = data && (
     (data.highlights?.length ?? 0) > 0 ||
     (data.domestic?.length ?? 0) > 0 ||
@@ -612,7 +624,7 @@ export function DigestView({
             {data?.itemCount !== undefined && (
               <span className="text-[11px] text-[var(--text-muted)]">{tr(`基于 ${data.itemCount} 条资讯`, `From ${data.itemCount} items`)}</span>
             )}
-            {locale === 'en' && <span className="text-[11px] text-[var(--text-muted)]">Written in Chinese</span>}
+            {inChinese && hasContent && <span className="text-[11px] text-[var(--text-muted)]">Written in Chinese</span>}
           </div>
           {/* Show top-right button only when content exists (regen). Empty state has its own '立即生成日报' button. */}
           {hasContent && isAdmin && (
@@ -643,7 +655,7 @@ export function DigestView({
             <div className="space-y-8">
               {/* The day in one line. */}
               {data!.summary && (
-                <p lang="zh-CN" className="text-[17px] font-medium leading-relaxed">{data!.summary}</p>
+                <p lang={locale === 'en' && !inChinese ? 'en' : 'zh-CN'} className="text-[17px] font-medium leading-relaxed">{data!.summary}</p>
               )}
 
               {/* 今日重点 + 快讯 first: the day's news before the per-category digests. */}

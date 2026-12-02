@@ -25,9 +25,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     '/changelog',
   ];
 
-  // English versions (proxy.ts) of the pages that are indexable in English. Item,
-  // story and digest pages are noindex in English (their text is Chinese), and
-  // /digest only redirects.
+  // English versions (proxy.ts) of the pages that are indexable in English.
+  // Item, story and digest pages are listed below only when they have English
+  // text; /digest only redirects.
   const EN_ROUTES = routes.filter((r) => r !== '/digest');
 
   const staticEntries: MetadataRoute.Sitemap = routes.map((route) => ({
@@ -56,6 +56,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     changeFrequency: 'monthly',
     priority: 0.7,
   }));
+  // English digests exist only for issues with an English edition (recent ones).
+  const enDigestEntries: MetadataRoute.Sitemap = recent
+    .filter((d) => d.summaryEn)
+    .map(({ date, createdAt }) => ({
+      url: `${siteUrl}/en/digest/${date}`,
+      lastModified: createdAt ? new Date(createdAt) : new Date(`${date}T00:00:00Z`),
+      changeFrequency: 'monthly',
+      priority: 0.5,
+      alternates: { languages: { 'zh-CN': `${siteUrl}/digest/${date}`, en: `${siteUrl}/en/digest/${date}` } },
+    }));
 
   // Multi-source event pages (single-source ones are noindex and left out).
   const stories = await fetchStoryKeysSSR();
@@ -91,5 +101,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.4,
   }));
 
-  return [...staticEntries, ...digestEntries, ...topicEntries, ...storyEntries, ...itemEntries, ...enEntries, ...enTopicEntries];
+  return [...staticEntries, ...digestEntries, ...enDigestEntries, ...topicEntries, ...storyEntries, ...itemEntries, ...enEntries, ...enTopicEntries];
 }

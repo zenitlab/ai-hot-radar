@@ -6,6 +6,24 @@ import { createLlmClient } from '../utils/llm-client';
 import { composeDigestItems, pickSupplements, REPEAT_WINDOW_DAYS, SUPPLEMENT_MIN_SOURCES, summariseDay } from '../utils/digest-compose';
 import { ANTI_HALLUCINATION_RULES, UNTRUSTED_NOTE, isChineseText } from '../utils/writing-rules';
 import { AiService } from '../services/ai.service';
+import {
+  type DigestDataEn,
+  type DigestReport,
+  buildDigestEnMessages,
+  chunkSegments,
+  assembleDigestEn,
+  digestSegments,
+  digestUrls,
+  freshDigestEn,
+  parseDigestEn,
+  reportsByUrl,
+  ruleDigestEn,
+} from '../utils/digest-en';
+
+/** English digests are written for today's and yesterday's issue only (agreed with the owner, 2026-12-02). */
+const EN_DAYS = 2;
+/** Translation attempts per issue (per version of it) per process. */
+const EN_MAX_ATTEMPTS = 3;
 
 /** The digest prompt is long and its answer is ~4000 tokens; give it more than the client's default. */
 const DIGEST_TIMEOUT_MS = 180_000;
@@ -85,6 +103,9 @@ export class DigestService {
   private readonly logger = new Logger(DigestService.name);
   private readonly client: OpenAI;
   private readonly model: string;
+  /** `${date}|${generatedAt}` → translation attempts so far. */
+  private readonly enTried = new Map<string, number>();
+  private enRunning = false;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -195,7 +216,8 @@ export class DigestService {
     await this.prisma.dailyDigest.upsert({
       where: { date },
       create: { date, data: JSON.stringify(data) },
-      update: { data: JSON.stringify(data) },
+      // A regenerated digest needs a new English edition.
+      update: { data: JSON.stringify(data), dataEn: null },
     });
 
     this.logger.log(`Digest generated for ${date} (${data.itemCount} items)`);
@@ -330,7 +352,84 @@ export class DigestService {
   async getDigestByDate(date: string) {
     const digest = await this.prisma.dailyDigest.findUnique({ where: { date } });
     if (!digest) return null;
-    return { date: digest.date, data: JSON.parse(digest.data) as DigestData, createdAt: digest.createdAt };
+    const data = JSON.parse(digest.data) as DigestData;
+    return { date: digest.date, data, dataEn: this.freshEn(digest.dataEn, data), createdAt: digest.createdAt };
+  }
+
+  /** The stored English edition, or null when there is none or it was made from an older version of the digest. */
+  private freshEn(raw: string | null, data: DigestData): DigestDataEn | null {
+    return freshDigestEn(raw, data);
+  }
+
+  // ── English edition ────────────────────────────────────────────────────────
+
+  /**
+   * Hourly at :45: write the English edition of today's and yesterday's
+   * digests if they don't have one. A model-written digest costs
+   * ceil(segments / 60) calls (usually 2) once per issue; a rule-based one,
+   * and the 快讯 list, take none. Older issues are never translated.
+   */
+  @Cron('0 45 * * * *', { timeZone: 'Asia/Shanghai' })
+  async translateRecentEn(): Promise<void> {
+    if (this.enRunning) return;
+    this.enRunning = true;
+    try {
+      for (let offset = 0; offset > -EN_DAYS; offset--) {
+        await this.translateDigestEn(this.getBeijingDate(offset)).catch((err) =>
+          this.logger.warn(`[DigestEn] ${err instanceof Error ? err.message : err}`),
+        );
+      }
+    } finally {
+      this.enRunning = false;
+    }
+  }
+
+  /**
+   * Write the English edition of one digest. Returns what happened, for the
+   * admin endpoint. `force` ignores the attempt limit (the admin asked).
+   */
+  async translateDigestEn(date: string, force = false): Promise<string> {
+    const row = await this.prisma.dailyDigest.findUnique({ where: { date } });
+    if (!row) return 'no digest';
+    const data = JSON.parse(row.data) as DigestData;
+    if (!force && this.freshEn(row.dataEn, data)) return 'already translated';
+    if (!data.generatedAt) return 'digest has no generatedAt';
+
+    const urls = digestUrls(data);
+    const reports: DigestReport[] = urls.length
+      ? await this.prisma.hotspot.findMany({
+          where: { url: { in: urls } },
+          select: { url: true, title: true, titleZh: true, titleEn: true, summary: true, summaryEn: true, content: true },
+        })
+      : [];
+    const byUrl = reportsByUrl(reports);
+
+    let en: DigestDataEn;
+    if (data.fallback || !process.env.OPENAI_API_KEY || !this.ai) {
+      en = ruleDigestEn(data, byUrl);
+    } else {
+      const key = `${date}|${data.generatedAt}`;
+      const tries = this.enTried.get(key) ?? 0;
+      if (!force && tries >= EN_MAX_ATTEMPTS) return 'gave up after earlier attempts';
+      this.enTried.set(key, tries + 1);
+
+      const segments = digestSegments(data, byUrl);
+      const accepted = new Map<string, string>();
+      for (const chunk of chunkSegments(segments)) {
+        // A failed call throws: nothing is stored and the next run tries again.
+        const raw = this.ai.cleanModelResponse(
+          await this.ai.callRaw(buildDigestEnMessages(date, chunk), 4000, 'digestEn', DIGEST_TIMEOUT_MS),
+        );
+        const got = parseDigestEn(raw, chunk);
+        if (got.size === 0) throw new Error(`${date}: a chunk of ${chunk.length} came back unusable`);
+        for (const [id, text] of got) accepted.set(id, text);
+      }
+      en = assembleDigestEn(data, accepted, byUrl);
+      this.logger.log(`[DigestEn] ${date}: ${accepted.size}/${segments.length} lines accepted`);
+    }
+
+    await this.prisma.dailyDigest.update({ where: { date }, data: { dataEn: JSON.stringify(en) } });
+    return data.fallback ? 'built from English titles (rule-based digest)' : 'translated';
   }
 
   async getTodayDigest() {
@@ -344,11 +443,13 @@ export class DigestService {
     });
     return digests.map((d) => {
       let summary = '';
+      let summaryEn = '';
       try {
-        const data = JSON.parse(d.data) as { summary?: string };
+        const data = JSON.parse(d.data) as DigestData;
         summary = data.summary ?? '';
+        summaryEn = this.freshEn(d.dataEn, data)?.summary ?? '';
       } catch {}
-      return { date: d.date, summary, createdAt: d.createdAt };
+      return { date: d.date, summary, summaryEn, createdAt: d.createdAt };
     });
   }
 

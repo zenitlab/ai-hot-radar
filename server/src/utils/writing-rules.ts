@@ -125,8 +125,21 @@ const ALIASES: Record<string, string[]> = {
   japan: ['日本'], korea: ['韩国'], europe: ['欧洲'], eu: ['欧盟'], uk: ['英国'], india: ['印度'],
   beijing: ['北京'], shanghai: ['上海'], shenzhen: ['深圳'], hangzhou: ['杭州'],
   android: ['安卓'], wechat: ['微信'], alipay: ['支付宝'], douyin: ['抖音'], tiktok: ['抖音', 'TikTok'],
-  taobao: ['淘宝'], harmonyos: ['鸿蒙'], openharmony: ['开源鸿蒙'], zhihu: ['知乎'], weibo: ['微博'],
+  ascend: ['昇腾'], yuanbao: ['元宝'], taobao: ['淘宝'], harmonyos: ['鸿蒙'], openharmony: ['开源鸿蒙'], zhihu: ['知乎'], weibo: ['微博'],
 };
+
+/**
+ * The English names to use for Chinese companies and products, for English
+ * prompts (translate-en, digest-en). Without it the model transliterates
+ * (阶跃星辰 → "Jieyue Xingchen") or invents a name ("StepStar").
+ */
+export const CHINESE_NAMES_EN =
+  'English names to use: 阿里/阿里巴巴 → Alibaba, 阿里云 → Alibaba Cloud, 通义千问/千问 → Qwen, 腾讯 → Tencent, 混元 → Hunyuan, ' +
+  '元宝 → Yuanbao, 百度 → Baidu, 文心 → ERNIE, 字节跳动 → ByteDance, 豆包 → Doubao, 火山引擎 → Volcano Engine, ' +
+  '月之暗面 → Moonshot AI, 智谱 → Zhipu AI, 阶跃星辰 → StepFun, 深度求索 → DeepSeek, 华为 → Huawei, 昇腾 → Ascend, ' +
+  '鸿蒙 → HarmonyOS, 小米 → Xiaomi, 商汤 → SenseTime, 科大讯飞 → iFlytek, 快手 → Kuaishou, 可灵 → Kling, 美团 → Meituan, ' +
+  '京东 → JD.com, 蚂蚁集团 → Ant Group, 宇树 → Unitree, 寒武纪 → Cambricon, 摩尔线程 → Moore Threads, 中芯国际 → SMIC, ' +
+  '台积电 → TSMC, 英伟达 → NVIDIA, 微软 → Microsoft, 谷歌 → Google, 苹果 → Apple. Any other Chinese name: pinyin.';
 
 const squash = (s: string) => s.toLowerCase().replace(/[\s\-_]+/gu, '');
 

@@ -20,6 +20,14 @@ export class DigestController {
     return { message: `Digest generated for ${target}` };
   }
 
+  /** Write (or rewrite) the English edition of one digest. Spends model calls. */
+  @UseGuards(AdminGuard)
+  @Post('translate-en')
+  async translateEn(@Query('date') date?: string) {
+    const target = date || this.digestService.getBeijingDatePublic();
+    return { date: target, result: await this.digestService.translateDigestEn(target, true) };
+  }
+
   @Get('recent')
   getRecent() {
     return this.digestService.getRecentDigests();

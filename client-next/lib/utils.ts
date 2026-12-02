@@ -24,6 +24,20 @@ export function localTitle(item: Titled, locale: 'zh' | 'en'): string {
 }
 
 /** Summary in the page's language; English pages get null until an English summary exists. */
+/**
+ * The digest to show in `locale`: the English edition on English pages when
+ * there is one, else the Chinese digest (`inChinese` tells the page to say so).
+ */
+export function digestFor<D>(record: { data: D; dataEn?: D | null } | null | undefined, locale: 'zh' | 'en'): { data: D | undefined; inChinese: boolean } {
+  const en = locale === 'en' ? record?.dataEn ?? null : null;
+  return { data: en ?? record?.data, inChinese: locale === 'en' && !en };
+}
+
+/** One-line digest summary for the date list, in `locale` ('' when there is no English one). */
+export function digestSummaryFor(d: { summary?: string; summaryEn?: string }, locale: 'zh' | 'en'): string {
+  return (locale === 'en' ? d.summaryEn : d.summary) ?? '';
+}
+
 export function localSummary(item: { summary?: string | null; summaryEn?: string | null }, locale: 'zh' | 'en'): string | null {
   return (locale === 'en' ? item.summaryEn : item.summary)?.trim() || null;
 }

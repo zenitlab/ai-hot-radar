@@ -26,7 +26,7 @@ const getRssFeeds = (baseUrl: string, locale: Locale) =>
 type ApiDoc = { method: string; path: string; desc: string; params: string };
 const API_DOCS: Record<Locale, ApiDoc[]> = {
   zh: [
-    { method: 'GET', path: '/api/agent/digest',  desc: '指定日期的 AI 日报：总结、重点事件、六大板块与快讯', params: 'date (YYYY-MM-DD，默认今天)' },
+    { method: 'GET', path: '/api/agent/digest',  desc: '指定日期的 AI 日报：总结、重点事件、六大板块与快讯；近两天的日报另有英文版 dataEn', params: 'date (YYYY-MM-DD，默认今天)' },
     { method: 'GET', path: '/api/hotspots/trending', desc: '热点榜：过去 48 小时多家来源同时报道的事件，按热度排序，含涨跌与事件概览', params: 'limit (≤50)' },
     { method: 'GET', path: '/api/hotspots/story/{clusterKey}', desc: '事件详情：全部报道时间线，以及「已确认 / 尚未确认 / 为什么重要」要点', params: '—' },
     { method: 'GET', path: '/api/topics', desc: '全部主题及 slug：公司与模型、技术方向、内容类型', params: '—' },
@@ -37,7 +37,7 @@ const API_DOCS: Record<Locale, ApiDoc[]> = {
     { method: 'GET', path: '/skill.md',          desc: '可安装的 Skill（SKILL.md，Markdown）', params: '—' },
   ],
   en: [
-    { method: 'GET', path: '/api/agent/digest',  desc: 'The AI digest for a date: summary, top stories, six sections and briefs', params: 'date (YYYY-MM-DD, default today)' },
+    { method: 'GET', path: '/api/agent/digest',  desc: 'The AI digest for a date: summary, top stories, six sections and briefs; recent issues also carry an English edition in dataEn', params: 'date (YYYY-MM-DD, default today)' },
     { method: 'GET', path: '/api/hotspots/trending', desc: 'Trending: stories several sources covered in the last 48 hours, ranked by heat, with change and overview', params: 'limit (≤50)' },
     { method: 'GET', path: '/api/hotspots/story/{clusterKey}', desc: 'A story: the timeline of every report, plus confirmed / not yet confirmed / why it matters', params: '—' },
     { method: 'GET', path: '/api/topics', desc: 'All topics and their slugs: companies and models, technical directions, content types', params: '—' },
@@ -107,7 +107,7 @@ const NOTES: Record<Locale, string[]> = {
     'All dates are Beijing time (UTC+8)',
     'At most 1 request per second; reuse identical responses for 10 minutes',
     'Link to the original article when you quote an item',
-    'Titles keep the source language; summaries and digests are Chinese',
+    'Titles keep the source language; summaries are Chinese, with English versions in titleEn / summaryEn and the digest\'s dataEn',
   ],
 };
 

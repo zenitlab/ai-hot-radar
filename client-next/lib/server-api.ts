@@ -41,6 +41,8 @@ export interface HotspotsResponse {
 export interface DigestSummary {
   date: string;
   summary: string;
+  /** Summary of the English edition; '' when it has none. */
+  summaryEn?: string;
   createdAt: string;
 }
 
@@ -48,6 +50,8 @@ export interface DigestSummary {
 export interface DigestRecord {
   date: string;
   data: DigestData;
+  /** English edition; null until translated (recent issues only). */
+  dataEn?: DigestData | null;
   createdAt: string;
 }
 

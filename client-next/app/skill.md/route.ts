@@ -10,7 +10,7 @@ import { NextResponse } from 'next/server';
  *
  * Bump SKILL_VERSION whenever an endpoint or field described here changes.
  */
-const SKILL_VERSION = '2.1.0';
+const SKILL_VERSION = '2.2.0';
 
 export async function GET() {
   const site = process.env.NEXT_PUBLIC_SITE_URL || 'https://aihotradar.com';
@@ -53,8 +53,9 @@ AI Hot Radar 是中文 AI 资讯聚合站：每 30 分钟抓取 70 多个官方�
 
 ### 日报 \`/api/agent/digest?date=YYYY-MM-DD\`
 - 不传 date 是今天。日报每天 08:05 左右生成，早于这个时间今天的可能还是 \`null\`，此时改取昨天。
-- 返回 \`{date, data}\`。\`data.summary\` 是当天总结，\`highlights\` 是重点事件，\`domestic\`/\`international\`/\`modelIntel\`/\`products\`/\`community\`/\`papers\` 是各板块（每条带原文链接），\`briefs\` 是快讯。没有这期时返回 \`null\`。
-- 网页：\`${site}/digest/YYYY-MM-DD\`
+- 返回 \`{date, data, dataEn}\`。\`data.summary\` 是当天总结，\`highlights\` 是重点事件，\`domestic\`/\`international\`/\`modelIntel\`/\`products\`/\`community\`/\`papers\` 是各板块（每条带原文链接），\`briefs\` 是快讯。没有这期时返回 \`null\`。
+- \`dataEn\` 是同一期的英文版，结构与 \`data\` 相同；只有近两天的日报有，生成后约一小时内译好，之前和更早的期数为 \`null\`。英文版里没有英文标题的条目会被省略，所以条数可能比中文版少。用户用英文提问时优先用它。
+- 网页：\`${site}/digest/YYYY-MM-DD\`，英文版 \`${site}/en/digest/YYYY-MM-DD\`
 
 ### 热点榜 \`/api/hotspots/trending?limit=10\`
 - 过去 48 小时被两家以上独立来源报道的事件，按热度排序，\`limit\` 最大 50。

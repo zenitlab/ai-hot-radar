@@ -79,8 +79,9 @@ AI Hot Radar 是一个面向 AI 行业从业者的热点雷达。系统白天每
 - `client-next/proxy.ts`：把 `/en/...` 改写到同一个路由并带上 `x-aihot-locale: en` 请求头，页面不用复制一份；选过英文会记在 `aihot-lang` cookie 里，之后点到不带前缀的链接也会跳回英文；「中」链接带 `?lang=zh` 清掉它。爬虫不带 cookie，永远看到网址本身的语言。API、静态文件、`skill.md`、`llms.txt`、百度验证文件不经过它
 - 文案：导航、按钮等通用文字在 `client-next/lib/i18n.ts` 的词典里；页面里的一次性文字用 `tr('中文', 'English')` 写在旁边。服务端组件用 `getT()`（`lib/locale-server.ts`），客户端组件用 `useLocale()`（`providers/LocaleProvider.tsx`），站内链接用 `href()` / `lh()` 加前缀；页面元数据用 `lib/page-meta.ts` 的 `metaFor`，自动带上对应语言的 canonical 和 hreflang
 - 英文标题和摘要：`server/src/hotspots/translate-en.job.ts` 每小时 25、55 分把最近 72 小时缺英文的主条目攒起来，一次调用写 20 条（`TRANSLATE_EN_PER_RUN`，默认 20，设 0 关闭；新内容一天约 4–5 次调用）。原标题已是英文的不翻，只写摘要。结果过英文版防编造检查（`writing-rules.ts` 的 `unsupportedTermsEn` / `unsupportedYears` / `groundSummaryEn`）：原文没有的版本号、数字、产品型号和年份会被拦下，不合格就不显示。字段是 `Hotspot.titleEn`、`Hotspot.summaryEn`
-- 页面怎么显示：英文页标题用 `titleEn`（没有就用原标题），摘要用 `summaryEn`（没有就不显示）；事件概览、推荐理由和日报只有中文，英文页上标明「in Chinese」或收进折叠区。主题的英文名在 `client-next/lib/topics-en.ts`，新增主题时补一行
-- 收录：英文资讯页和事件页有英文摘要后才可收录，日报英文页不收录；精选、热点榜、主题、关于等页面两种语言都可收录
+- 页面怎么显示：英文页标题用 `titleEn`（没有就用原标题），摘要用 `summaryEn`（没有就不显示）；事件概览和推荐理由只有中文，英文页上标明「in Chinese」或收进折叠区。主题的英文名在 `client-next/lib/topics-en.ts`，新增主题时补一行
+- 英文日报：今天和昨天的日报每小时 :45 检查一次，没有英文版就翻译（`DigestService.translateRecentEn`，`server/src/utils/digest-en.ts`），一期约 2 次模型调用，存在 `DailyDigest.dataEn`；更早的日报不翻译，英文页显示中文原文并注明。译文逐句过英文校验，不通过的用该条资讯已有的英文标题和摘要，再没有就不显示；快讯和兜底日报直接用资讯的英文标题，不调模型。日报重新生成后英文版作废，下一次检查时重译。管理员可以手动重译某一天：`POST /api/digest/translate-en?date=YYYY-MM-DD`
+- 收录：英文资讯页和事件页有英文摘要后才可收录，日报英文页有英文版才收录；精选、热点榜、主题、关于等页面两种语言都可收录
 - 事件合并后的旧地址：`ClusterAlias` 表记下「旧事件编号 → 新编号」（归并脚本写入），`/story/旧编号` 永久跳转到合并后的事件页，已收录的链接不会 404
 
 ### 标题显示

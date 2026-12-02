@@ -150,6 +150,8 @@ model DailyDigest {
   id        String   @id @default(uuid())
   date      String   @unique  // YYYY-MM-DD (Beijing time)
   data      String   // JSON string with categorized digest
+  /// English edition (utils/digest-en.ts), written after `data`; null until translated or after a regenerate.
+  dataEn    String?
   createdAt DateTime @default(now())
 }
 
