@@ -22,6 +22,7 @@ export const GENERIC_NEWS_SOURCES = new Set<string>([
   'cls',        // 财联社 — finance
   'xueqiu',     // 雪球 — investment topics
   'infoq',      // InfoQ — broad tech
+  'joho_todai', // Joho no Todai — broad tech (English edition)
 ]);
 
 /**
@@ -29,16 +30,18 @@ export const GENERIC_NEWS_SOURCES = new Set<string>([
  * specific enough to actually filter (no generic words like "技术" / "tech").
  *
  * If a title or first paragraph contains ANY of these (case-insensitive substring
- * match), the item passes and gets full AI scoring. Otherwise dropped.
+ * match), or one of the short acronyms below, the item passes and gets full AI scoring.
+ * Otherwise dropped.
  */
 const AI_KEYWORDS: string[] = [
   // Chinese
   '人工智能', '大模型', '大语言模型', 'AI模型', 'AI编程', 'AI助手', 'AI芯片', 'AI产品',
   'AI工具', 'AI Agent', 'AI助理', 'AI 智能', 'AI公司', 'AI创业', 'AI融资',
   '智能体', '生成式', '推理模型', '多模态', '通用人工智能',
+  '机器学习', '深度学习', '强化学习', '具身智能', '智元', 'AGIBOT',
   '算力', '英伟达', 'GPU',
-  // Generic AI English
-  'AI', 'LLM', 'GPT', 'AGI', 'RAG', 'MCP', 'Agent',
+  // Generic AI English (short acronyms are in AI_ACRONYMS)
+  'Agent', 'AIGC', 'AIPC', 'AIoT', 'machine learning', 'LangChain',
   // Major labs / models / products
   'OpenAI', 'Anthropic', 'Claude', 'Gemini', 'Llama', 'Mistral', 'Grok',
   'DeepSeek', 'Qwen', '通义', '文心', '混元', '盘古', '豆包', 'Kimi', 'GLM', '智谱',
@@ -55,11 +58,25 @@ const AI_KEYWORDS: string[] = [
 const AI_KEYWORDS_LOWER = AI_KEYWORDS.map(k => k.toLowerCase());
 
 /**
+ * Short acronyms. As lowercase substrings they matched ordinary English — AI
+ * in "said"/"Airbnb", AGI in "page", RAG in "storage" — so most items of an
+ * English mixed feed went to scoring. Now:
+ * - "AI" in capitals anywhere not followed by a lowercase letter: GenAI,
+ *   MAI-Transcribe, AI芯片 (a CJK character is not a letter), AIs;
+ * - the acronyms in any case as whole words (Reddit writes "ai"), a plural
+ *   "s" or digits may follow: LLMs, GPT4o.
+ */
+const AI_UPPER = /AIs?(?![a-z])/u;
+const AI_ACRONYMS = /(?<![a-z])(?:ai|llm|gpt|agi|rag|mcp)s?(?![a-z])/iu;
+
+/**
  * Check if a title (and optionally a content snippet) looks AI-related.
  * Returns true if any keyword matches. Cheap — no AI call.
  */
 export function titleLooksAiRelated(title: string, content?: string): boolean {
-  const haystack = (title + ' ' + (content || '').slice(0, 200)).toLowerCase();
+  const text = title + ' ' + (content || '').slice(0, 200);
+  if (AI_UPPER.test(text) || AI_ACRONYMS.test(text)) return true;
+  const haystack = text.toLowerCase();
   for (const kw of AI_KEYWORDS_LOWER) {
     if (haystack.includes(kw)) return true;
   }

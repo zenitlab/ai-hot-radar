@@ -62,6 +62,7 @@ const RSS_LABELS: Record<string, string> = {
   hf_papers: 'HuggingFace Daily Papers',
   mit_tech: 'MIT Technology Review',
   the_decoder: 'The Decoder',
+  joho_todai: 'Joho no Todai',
   venturebeat: 'VentureBeat',
   techcrunch: 'TechCrunch',
   synced: 'Synced',

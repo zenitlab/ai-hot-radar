@@ -956,6 +956,17 @@ export const RSS_FEEDS: RssFeedConfig[] = [
     defaultCategory: 'industry',
   },
 
+  // Joho no Todai (Japan, English edition): asked to be listed on 2026-12-03.
+  // Mostly re-reports other outlets and covers non-AI tech too, so T2 (highest
+  // bar) and the keyword pre-filter (see GENERIC_NEWS_SOURCES).
+  {
+    name: 'Joho no Todai',
+    url: 'https://joho-todai.com/en/rss/',
+    category: 'joho_todai',
+    tier: 'T2',
+    region: 'international',
+  },
+
   // ===== T1: Research — arXiv (export.arxiv.org is publicly accessible) =====
   {
     name: 'arXiv cs.AI',

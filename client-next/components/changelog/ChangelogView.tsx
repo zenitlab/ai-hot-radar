@@ -25,6 +25,21 @@ interface ChangelogEntry {
 
 const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-04",
+    version: "v0.24.1",
+    tag: "feature",
+    title: "新增信源 Joho no Todai",
+    items: [
+      "收录日本科技媒体 Joho no Todai（情報の灯台）英文版中与 AI 相关的报道，非 AI 的科技新闻不会出现",
+    ],
+    en: {
+      title: "New source: Joho no Todai",
+      items: [
+        "AI stories from the English edition of Joho no Todai, an independent Japanese tech outlet, are now included; its non-AI tech news is left out",
+      ],
+    },
+  },
+  {
     date: "2026-12-02",
     version: "v0.24.0",
     tag: "feature",

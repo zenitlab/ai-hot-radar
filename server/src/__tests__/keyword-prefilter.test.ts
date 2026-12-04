@@ -34,6 +34,25 @@ describe('titleLooksAiRelated', () => {
     expect(titleLooksAiRelated('政策解读：经济形势分析')).toBe(false);
     expect(titleLooksAiRelated('Stock market updates for today')).toBe(false);
   });
+
+  it('matches short acronyms as words, in Chinese text and in lowercase', () => {
+    expect(titleLooksAiRelated('华为发布AI芯片')).toBe(true);
+    expect(titleLooksAiRelated('Microsoft Releases MAI-Transcribe-2.5')).toBe(true);
+    expect(titleLooksAiRelated('Why GenAI pilots stall')).toBe(true);
+    expect(titleLooksAiRelated('best ai coding tool for beginners?')).toBe(true);
+    expect(titleLooksAiRelated('Comparing open LLMs for RAG pipelines')).toBe(true);
+    expect(titleLooksAiRelated('GPT4o vs Claude')).toBe(true);
+    expect(titleLooksAiRelated('AIGC 应用增长')).toBe(true);
+    expect(titleLooksAiRelated('智元创新（AGIBOT）与蓝思科技达成战略合作')).toBe(true);
+  });
+
+  it('ignores acronyms hidden inside ordinary words', () => {
+    // Real Joho no Todai and InfoQ titles that used to pass on "ai"/"agi"/"rag" substrings.
+    expect(titleLooksAiRelated('Windows 11’s Once-a-Month Restart Schedule Is Coming to Managed PCs', 'The company said the change applies to managed devices.')).toBe(false);
+    expect(titleLooksAiRelated('GOG Invites Players to Put Game Boxes and Their Memories on a World Map', 'Players can add an image to a page.')).toBe(false);
+    expect(titleLooksAiRelated('Cloudflare Moves Its Post-Quantum Migration Deadline to the End of 2027', 'Storage and average latency details.')).toBe(false);
+    expect(titleLooksAiRelated('Airbnb 借助 Chronon 将推荐延迟从两天缩短至秒级')).toBe(false);
+  });
 });
 
 describe('needsKeywordPrefilter', () => {
