@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { SearchResult, Tweet, TwitterSearchResponse, TwitterFilterConfig, MediaItem } from '../types';
 
+const BLIPBIRD_API_BASE = 'https://api.blipbird.com';
 const TWITTER_API_BASE = 'https://api.twitterapi.io';
 
 /** Map a tweet's extendedEntities.media to our MediaItem schema. */
@@ -106,25 +107,38 @@ export class TwitterService {
   }
 
   private async makeTwitterRequest(endpoint: string, params: Record<string, string> = {}): Promise<any> {
-    const apiKey = process.env.TWITTER_API_KEY;
+    const blipbirdKey = process.env.BLIPBIRD_API_KEY?.trim();
+    const apiKey = blipbirdKey || process.env.TWITTER_API_KEY;
+    const baseUrl = blipbirdKey ? BLIPBIRD_API_BASE : TWITTER_API_BASE;
     if (!apiKey || apiKey.includes('your_') || apiKey === 'placeholder') {
       return { tweets: [] };
     }
 
     await this.limiter.wait();
 
-    const url = new URL(`${TWITTER_API_BASE}${endpoint}`);
+    const url = new URL(`${baseUrl}${endpoint}`);
     Object.entries(params).forEach(([key, value]) => url.searchParams.append(key, value));
 
     const response = await fetch(url.toString(), {
+      redirect: 'error',
       headers: { 'X-API-Key': apiKey, 'Content-Type': 'application/json' },
     });
 
+    if (response.status === 410 && !blipbirdKey) {
+      throw new Error('TwitterAPI.io 已停服 (410)，请在服务端配置 BLIPBIRD_API_KEY');
+    }
     if (!response.ok) {
       throw new Error(`Twitter API error: ${response.status} ${response.statusText}`);
     }
 
-    return response.json();
+    const body = await response.json();
+    if (body.error || body.status === 'error' || body.status === 'failed') {
+      throw new Error('X provider rejected the request');
+    }
+    // Timeline responses can nest tweets while keeping pagination at the top level.
+    return body.data && typeof body.data === 'object' && !Array.isArray(body.data)
+      ? { ...body.data, ...body }
+      : body;
   }
 
   private async fetchTweetPage(
@@ -156,6 +170,9 @@ export class TwitterService {
         this.fetchTweetPage(latestQuery, 'Latest'),
       ]);
 
+      if (topPage1.status === 'rejected' && latestPage1.status === 'rejected') {
+        throw topPage1.reason;
+      }
       const allTweets: Tweet[] = [];
       const seenIds = new Set<string>();
 

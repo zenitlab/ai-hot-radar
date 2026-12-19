@@ -32,7 +32,7 @@ AI Hot Radar is a hotspot tracker built for AI practitioners. Every 30 minutes b
 - **Backend**: NestJS 11 + Express + Prisma + SQLite + Socket.io
 - **Frontend**: Next.js 15 (App Router) + React 19 + TailwindCSS + lucide-react
 - **AI**: any OpenAI-compatible model (DashScope / SiliconFlow / DeepSeek / OpenAI), plus Tencent CloudBase
-- **Sources**: RSS, Bing / HackerNews scraping, twitterapi.io, Bilibili
+- **Sources**: RSS, Bing / HackerNews scraping, Blipbird, Bilibili
 
 ## 2. Features
 
@@ -112,7 +112,8 @@ OPENAI_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
 MODEL_NAME=qwen-coder-turbo
 
 # optional
-TWITTER_API_KEY=your_twitter_api_key_here
+# Optional server-side X reads. TwitterAPI.io discontinued service (410). A separate paid Blipbird key takes precedence over TWITTER_API_KEY.
+BLIPBIRD_API_KEY=
 ```
 
 To use Tencent CloudBase AI (e.g. plans that only allow SDK calls), set instead:
